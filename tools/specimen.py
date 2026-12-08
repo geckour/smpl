@@ -1,0 +1,219 @@
+# 線の文字のフォントの見本 (どれも暗い背景に白)
+#   compare: 線端 (丸・平ら・平らで角を尖らせる) と、単純化の許容 (6%・3%・2%) を比べる → compare.png
+#            (build_font.py で作った Caps-*.ttf と Tol*.ttf を使う)
+#   kanji: JIS 第 1 水準の漢字 2,965 字を、標準の太さで並べる → kanji-1.png
+#   overview: 3 つの太さで、英字・かな・文と Noto の字形のまま入れた字 → overview.png
+#   variable: 可変フォントの太さを段階で並べる → variable.png
+#   latin: 英字 (ラテン・ギリシャ・キリル。Noto Sans から): カーニングのあり・なし・3 つの太さの文・英字の組の全部の字 → latin.png・latin-chars.png
+#          (前のフォントを渡すと、前と今を並べる見本も描く → latin-before.png)
+# 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin [可変フォント|前のフォント]
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+BG, FG, LABEL = (14, 18, 32), (255, 255, 255), (140, 150, 170)
+base, mode = Path(sys.argv[1]), sys.argv[2]
+label_font = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc", 18)  # 見出しだけ (日本語を書くため)
+
+
+def compare():
+    big_text = "Aa Rg & あア ぬゆ 永東京"
+    caps_rows = [("丸 (round)", "Caps-round"), ("平ら・角は丸 (flat)", "Caps-flat"), ("平ら・角を尖らせる (flat-miter)", "Caps-flat-miter")]
+    small_rows = ["ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789", "研究所の植物に水をやり、花が咲いたら種を採る。"]
+    tol_rows = [("許容 6% (アプリと同じ)", "Tol6"), ("許容 3%", "Tol3"), ("許容 2%", "Tol2")]
+    tol_text = [
+        "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ 0123456789",
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz",
+        "".join(chr(c) for c in range(0x3041, 0x3070)),
+        "".join(chr(c) for c in range(0x3070, 0x3097)),
+        "".join(chr(c) for c in range(0x30A1, 0x30D0)),
+        "".join(chr(c) for c in range(0x30D0, 0x30FF)),
+    ]
+    W, PAD = 1700, 30
+    height = PAD + 3 * (30 + 140 + 2 * 50 + 20) + 40 + 3 * (30 + len(tol_text) * 48 + 20) + PAD
+    image = Image.new("RGB", (W, height), BG)
+    draw = ImageDraw.Draw(image)
+    y = PAD
+    for label, name in caps_rows:
+        draw.text((PAD, y), f"線端: {label}  (Bold)", font=label_font, fill=LABEL)
+        y += 30
+        draw.text((PAD, y), big_text, font=ImageFont.truetype(str(base / f"{name}-Bold.ttf"), 120), fill=FG)
+        y += 140
+        for row in small_rows:
+            draw.text((PAD, y), row, font=ImageFont.truetype(str(base / f"{name}-Bold.ttf"), 34), fill=FG)
+            y += 50
+        y += 20
+    y += 40
+    for label, name in tol_rows:
+        draw.text((PAD, y), f"{label}  (Regular)", font=label_font, fill=LABEL)
+        y += 30
+        font = ImageFont.truetype(str(base / f"{name}-Regular.ttf"), 34)
+        for row in tol_text:
+            draw.text((PAD, y), row, font=font, fill=FG)
+            y += 48
+        y += 20
+    image.save(base / "compare.png")
+    print(f"wrote {base / 'compare.png'} {image.size}")
+
+
+def kanji():
+    chars = []
+    for row in range(0xB0, 0xD0):
+        for cell in range(0xA1, 0xFF):
+            try:
+                chars.append(bytes([row, cell]).decode("euc_jp"))
+            except UnicodeDecodeError:
+                pass
+    chars = [c for c in chars if c.strip()]
+    size, columns = 40, 60
+    font = ImageFont.truetype(str(base / "PlaboLineDraft-Regular.ttf"), size)
+    rows = (len(chars) + columns - 1) // columns
+    image = Image.new("RGB", (columns * (size + 8) + 40, rows * (size + 14) + 40), BG)
+    draw = ImageDraw.Draw(image)
+    for i, c in enumerate(chars):
+        draw.text((20 + (i % columns) * (size + 8), 20 + (i // columns) * (size + 14)), c, font=font, fill=FG)
+    image.save(base / "kanji-1.png")
+    print(f"wrote {base / 'kanji-1.png'} {image.size}: {len(chars)} characters")
+
+
+def overview():
+    """3 つの太さで、英字・かな・文と、Noto の字形のまま入れた字 (noto-glyphs.txt・noto-latin-glyphs.txt) を並べる → overview.png"""
+    noto = [line[0] for name in ("noto-glyphs.txt", "noto-latin-glyphs.txt")
+            for line in (Path(__file__).parent / name).read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
+    rows = [
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789",
+        "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~",
+        "".join(chr(c) for c in range(0x3041, 0x3097)),
+        "".join(chr(c) for c in range(0x30A1, 0x30FB)),
+        "研究所の植物に水をやり、花が咲いたら種を採る。【お知らせ】★新しい鉢が届きました ※数量限定",
+        "Ærøskøbing façade naïve Łódź Việt Nam Ξεσκεπάζω την ψυχοφθόρα Съешь же ещё этих булок",
+    ] + ["".join(noto[k:k + 48]) for k in range(0, len(noto), 48)]
+    size, W, PAD = 32, 2000, 30
+    block = PAD + 30 + len(rows) * int(size * 1.55) + PAD
+    image = Image.new("RGB", (W, block * 3), BG)
+    draw = ImageDraw.Draw(image)
+    for i, style in enumerate(["Light", "Regular", "Bold"]):
+        font = ImageFont.truetype(str(base / f"PlaboLineDraft-{style}.ttf"), size)
+        y = i * block + PAD
+        draw.text((PAD, y), style, font=label_font, fill=LABEL)
+        y += 30
+        for row in rows:
+            draw.text((PAD, y), row, font=font, fill=FG)
+            y += int(size * 1.55)
+    image.save(base / "overview.png")
+    print(f"wrote {base / 'overview.png'} {image.size}")
+
+
+def variable():
+    """可変フォント (PlaboLineDraft[wght].ttf) を、wght を 300 から 700 まで 50 ずつ変えて並べ、型の太さ (300・400・700) は固定のフォントと
+    交互に並べて比べる。Noto の字形のまま入れた字を 3 つの太さで、最後に角とつなぎ目を大きく描く → variable.png
+    (FreeType が、重なったままの輪郭を塗る。Mac の描画で見るのは coretext_specimen.swift)"""
+    path = str(sys.argv[3]) if len(sys.argv) > 3 else str(base / "PlaboLineDraft[wght].ttf")
+    text = "Aa Rg & あア 永東京 研究所の植物に水をやる"
+    big = "永東京 Wx 必"
+    size, big_size, W, PAD = 44, 150, 1500, 30
+    weights = list(range(300, 701, 50))
+    statics = {300: "Light", 400: "Regular", 700: "Bold"}
+    rows = len(weights) + len(statics)
+    noto = "【お知らせ】★●■◆▲※ ━┣█ ❶➊"  # Noto の字形のまま入れた字 (重なりを残した Noto の輪郭を補間する)
+    image = Image.new("RGB", (W, PAD + rows * (size + 26) + 40 + 3 * (size + 26) + 40 + 3 * (big_size + 50) + PAD), BG)
+    draw = ImageDraw.Draw(image)
+    y = PAD
+    for weight in weights:
+        font = ImageFont.truetype(path, size)
+        font.set_variation_by_axes([weight])
+        draw.text((PAD, y + 12), f"wght {weight}", font=label_font, fill=LABEL)
+        draw.text((PAD + 140, y), text, font=font, fill=FG)
+        y += size + 26
+        if weight in statics:
+            static = ImageFont.truetype(str(base / f"PlaboLineDraft-{statics[weight]}.ttf"), size)
+            draw.text((PAD, y + 12), f"固定 {statics[weight]}", font=label_font, fill=LABEL)
+            draw.text((PAD + 140, y), text, font=static, fill=FG)
+            y += size + 26
+    y += 40
+    for weight in (300, 500, 700):
+        font = ImageFont.truetype(path, size)
+        font.set_variation_by_axes([weight])
+        draw.text((PAD, y + 12), f"wght {weight}", font=label_font, fill=LABEL)
+        draw.text((PAD + 140, y), noto, font=font, fill=FG)
+        y += size + 26
+    y += 40
+    for weight in (300, 500, 700):
+        font = ImageFont.truetype(path, big_size)
+        font.set_variation_by_axes([weight])
+        draw.text((PAD, y + 12), f"wght {weight}", font=label_font, fill=LABEL)
+        draw.text((PAD + 140, y), big, font=font, fill=FG)
+        y += big_size + 50
+    image.save(base / "variable.png")
+    print(f"wrote {base / 'variable.png'} {image.size}")
+
+
+def latin():
+    """英字: カーニングのあり・なし (Regular)・3 つの太さの文 → latin.png。英字の組の全部の字 → latin-chars.png。
+    前のフォントを渡すと、ラテン 1 などの字を前と今で並べる → latin-before.png (前は Noto Sans JP から作った字)"""
+    W, PAD = 2000, 30
+    kern_text = "AVATAR WAVE Toyota Ty. LT P, Vo «Yes» ГАРЬ ТЯГА Γύψος ΤΑΥ"
+    texts = [
+        "Ærøskøbing façade naïve Œuvre Łódź Ångström Ğüzel Việt Nam Đặng",
+        "Ξεσκεπάζω την ψυχοφθόρα βδελυγμία. ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ",
+        "Съешь же ещё этих мягких французских булок, да выпей чаю.",
+    ]
+    size = 44
+    regular = str(base / "PlaboLineDraft-Regular.ttf")
+    height = PAD + 2 * (30 + 72) + 30 + 3 * (30 + len(texts) * int(size * 1.6)) + PAD
+    image = Image.new("RGB", (W, height), BG)
+    draw = ImageDraw.Draw(image)
+    y = PAD
+    for label, features in (("カーニングなし (Regular)", ["-kern"]), ("カーニングあり (Regular)", None)):
+        draw.text((PAD, y), label, font=label_font, fill=LABEL)
+        y += 30
+        draw.text((PAD, y), kern_text, font=ImageFont.truetype(regular, 56), fill=FG, features=features)
+        y += 72
+    y += 30
+    for style in ("Light", "Regular", "Bold"):
+        font = ImageFont.truetype(str(base / f"PlaboLineDraft-{style}.ttf"), size)
+        draw.text((PAD, y), style, font=label_font, fill=LABEL)
+        y += 30
+        for text in texts:
+            draw.text((PAD, y), text, font=font, fill=FG)
+            y += int(size * 1.6)
+    image.save(base / "latin.png")
+    print(f"wrote {base / 'latin.png'} {image.size}")
+
+    # 英字の組の全部の字 (結合文字は、HarfBuzz が足す点線の丸の上に出る)
+    chars = [chr(int(line.split("\t")[0], 16)) for line in (base / "latin.txt").read_text(encoding="utf-8").splitlines()]
+    cell, columns = 48, 40
+    font = ImageFont.truetype(regular, 36)
+    rows = (len(chars) + columns - 1) // columns
+    sheet = Image.new("RGB", (columns * cell + 40, rows * (cell + 6) + 40), BG)
+    draw = ImageDraw.Draw(sheet)
+    for i, c in enumerate(chars):
+        draw.text((20 + (i % columns) * cell + 6, 20 + (i // columns) * (cell + 6)), c, font=font, fill=FG)
+    sheet.save(base / "latin-chars.png")
+    print(f"wrote {base / 'latin-chars.png'} {sheet.size}: {len(chars)} characters")
+
+    if len(sys.argv) > 3:
+        before = ImageFont.truetype(sys.argv[3], 52)
+        now = ImageFont.truetype(regular, 52)
+        rows = [
+            "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝ",
+            "àáâãäåæçèéêëìíîïñòóôõöøùúûüýÿß",
+            "ΑΒΓΔΘΛΞΠΣΦΨΩ αβγδεζηθλμξπσφψω",
+            "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ",
+            "абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
+        ]
+        compare_image = Image.new("RGB", (W, PAD + len(rows) * (2 * 80 + 20) + PAD), BG)
+        draw = ImageDraw.Draw(compare_image)
+        y = PAD
+        for row in rows:
+            for label, font in (("前", before), ("今", now)):
+                draw.text((PAD, y + 20), label, font=label_font, fill=LABEL)
+                draw.text((PAD + 50, y), row, font=font, fill=FG)
+                y += 80
+            y += 20
+        compare_image.save(base / "latin-before.png")
+        print(f"wrote {base / 'latin-before.png'} {compare_image.size}")
+
+
+{"compare": compare, "kanji": kanji, "overview": overview, "variable": variable, "latin": latin}[mode]()

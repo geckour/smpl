@@ -1,0 +1,62 @@
+# 線の文字の可変フォントの、間の太さの形を確かめる: 可変フォントを wght で切り出した字形 (重なりを残したまま) の点が、
+# 型 (build_font.py の stroke_templates) をその太さで置いた点と、どれだけずれるかを、線の字すべてで測る
+# (型は太さに比例して動く点でできているので、型の間を補間した形は、その太さで作った形とそろうはず。ずれは丸めの 1 単位ほど)。
+# Noto の字形のまま入れた字は外す。
+# 使い方: ~/.venvs/plabo/bin/python -I tools/check_variable.py build 'PlaboLineDraft[wght].ttf' 350 550
+import sys
+from multiprocessing import Pool
+from pathlib import Path
+
+from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
+
+sys.path.insert(0, str(Path(__file__).parent))
+import build_font as bf  # noqa: E402
+
+LIMIT = 1.5  # これより大きくずれる点がある字を挙げる (フォントの単位)
+
+
+def width_at(weight: float) -> float:
+    """wght の値での線の太さ (型の間は、まっすぐに補間)"""
+    stops = sorted(bf.WEIGHTS.values())
+    for (w0, s0), (w1, s1) in zip(stops, stops[1:]):
+        if w0 <= weight <= w1:
+            return s0 + (s1 - s0) * (weight - w0) / (w1 - w0)
+    raise ValueError(weight)
+
+
+def deviation(task):
+    code, polylines, proportional, coordinates, width = task
+    shift = max(0.0, width - bf.THIN_STEM) / 2 if proportional else 0.0
+    expected = [p for contour in bf.evaluate(bf.stroke_templates(polylines), width / 2, shift) for p in contour]
+    if len(expected) != len(coordinates):
+        return code, float("inf")
+    return code, max((max(abs(x - ex), abs(y - ey)) for (x, y), (ex, ey) in zip(coordinates, expected)), default=0.0)
+
+
+def main():
+    base, font_name, weights = Path(sys.argv[1]), sys.argv[2], [float(w) for w in sys.argv[3:]]
+    glyphs = {}
+    for name in ("jp", "latin"):
+        glyphs.update(bf.read(base / f"{name}.txt", latin=name == "latin"))
+    noto = bf.filled_codes()  # Noto の字形のまま入れた字 (noto-glyphs.txt と noto-latin-glyphs.txt)
+    variable = TTFont(base / font_name)
+    for weight in weights:
+        font = instancer.instantiateVariableFont(variable, {"wght": weight}, inplace=False)
+        cmap, glyf = font.getBestCmap(), font["glyf"]
+        width = width_at(weight)
+        tasks = []
+        for code, (advance, polylines, proportional) in glyphs.items():
+            if code in noto or code not in cmap or not polylines:
+                continue
+            coordinates, _, _ = glyf[cmap[code]].getCoordinates(glyf)
+            tasks.append((code, polylines, proportional, [tuple(p) for p in coordinates], width))
+        with Pool() as pool:
+            results = pool.map(deviation, tasks, chunksize=64)
+        bad = sorted([r for r in results if r[1] > LIMIT], key=lambda r: -r[1])
+        print(f"wght {weight:g} (stroke {width:g}): checked {len(results)} glyphs; max deviation {max(r[1] for r in results):.2f}; over {LIMIT}: {len(bad)}")
+        print(" ".join(f"U+{c:04X}{chr(c)}:{d:.1f}" for c, d in bad[:40]))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,104 @@
+# 組み立てたフォント (線端が丸のもの) を、字ごとに検査する: フォントの字形を描いたものと、中心線を同じ太さ (端と角は丸) で
+# 描いたものを比べ、食い違う点の多い字を挙げる (重なりを除く処理で、部品が打ち消し合ったり、欠けたりしていないか)。
+# 字形は、FreeType を通さず、フォントの輪郭 (直線だけの多角形) を直接塗る (FreeType はヒンティングで横線を画素に寄せ、ずれて見えるため)。
+# 線端が丸でないとき (flat・flat-miter) は、線の頂点のまわり (尖った角が届く、半径 = 太さ + 2 点) を比べず、線の本体だけを比べる
+# (端の形とつなぎ目は、見本で目で見る)。Noto の字形のまま入れた字 (noto-glyphs.txt・noto-latin-glyphs.txt) は外す。
+# 使い方: ~/.venvs/plabo/bin/python -I tools/verify_font.py build PlaboLineDraft-Regular.ttf 60 [round|flat|flat-miter]
+import sys
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+from fontTools.ttLib import TTFont
+from PIL import Image, ImageDraw, ImageFilter
+
+sys.path.insert(0, str(Path(__file__).parent))
+import build_font as bf  # noqa: E402
+
+EM = 150  # 1 em の点の数
+CW, CH = 220, 220
+BX, BY = 30, 170
+LIMIT = 10  # これより多く食い違う字を挙げる (点。縁の 2 点までのずれは数えない)
+FONT = None
+WIDTH = None
+CAPS = None
+
+
+def init(font_path, width, caps):
+    global FONT, WIDTH, CAPS
+    font = TTFont(font_path)
+    FONT = (font.getBestCmap(), font["glyf"])
+    WIDTH = width
+    CAPS = caps
+
+
+def rasterized(code):
+    """フォントの字形を塗った絵: 輪郭を面積の大きい順に、外側 (時計回り) は塗り、内側 (反時計回り) は抜く"""
+    cmap, glyf = FONT
+    glyph = glyf[cmap[code]]
+    image = Image.new("L", (CW, CH), 0)
+    if glyph.numberOfContours <= 0:
+        return image
+    coordinates, ends, _ = glyph.getCoordinates(glyf)
+    contours, start = [], 0
+    for end in ends:
+        contours.append([tuple(coordinates[k]) for k in range(start, end + 1)])
+        start = end + 1
+    def area(points):
+        return sum(points[k - 1][0] * points[k][1] - points[k][0] * points[k - 1][1] for k in range(len(points))) / 2
+    s = EM / bf.UPM
+    draw = ImageDraw.Draw(image)
+    for points in sorted(contours, key=lambda c: -abs(area(c))):
+        draw.polygon([(BX + x * s, BY - y * s) for x, y in points], fill=255 if area(points) < 0 else 0)
+    return image
+
+
+def check(item):
+    code, (advance, polylines, proportional) = item
+    if not polylines:
+        return code, 0
+    shift = (max(0, round(WIDTH - bf.THIN_STEM)) if proportional else 0) // 2
+    s = EM / bf.UPM
+    expected = Image.new("L", (CW, CH), 0)
+    draw = ImageDraw.Draw(expected)
+    r = WIDTH / 2 * s
+    mask = Image.new("L", (CW, CH), 0)
+    masking = ImageDraw.Draw(mask)
+    reach = WIDTH * s + 2
+    for closed, points in polylines:
+        xy = [(BX + (x + shift) * s, BY - y * s) for x, y in points]
+        if closed:
+            xy.append(xy[0])
+        for k in range(len(xy) - 1):
+            draw.line(xy[k:k + 2], fill=255, width=max(1, round(WIDTH * s)))
+        for x, y in xy:
+            if CAPS == "round":
+                draw.ellipse((x - r, y - r, x + r, y + r), fill=255)
+            else:
+                masking.ellipse((x - reach, y - reach, x + reach, y + reach), fill=255)
+    actual = rasterized(code)
+    # 縁の 2 点までのずれ (描き方の違い・細い線の太さの丸め) は数えず、相手を 2 点太らせても外れる点 (欠け・穴・余計な形) だけを数える
+    e, a = np.array(expected) > 127, np.array(actual) > 127
+    near_e = np.array(expected.filter(ImageFilter.MaxFilter(5))) > 127
+    near_a = np.array(actual.filter(ImageFilter.MaxFilter(5))) > 127
+    outside = np.array(mask) == 0
+    return code, int(((e & ~near_a) | (a & ~near_e))[outside].sum())
+
+
+def main():
+    base, font_name, width = Path(sys.argv[1]), sys.argv[2], float(sys.argv[3])
+    caps = sys.argv[4] if len(sys.argv) > 4 else "flat-miter"
+    glyphs = {}
+    for name in ("jp", "latin"):
+        glyphs.update(bf.read(base / f"{name}.txt", latin=name == "latin"))
+    noto = bf.filled_codes()  # Noto の字形のまま入れた字 (noto-glyphs.txt と noto-latin-glyphs.txt)
+    glyphs = {c: g for c, g in glyphs.items() if c not in noto}
+    with Pool(initializer=init, initargs=(str(base / font_name), width, caps)) as pool:
+        results = pool.map(check, glyphs.items(), chunksize=128)
+    bad = sorted([r for r in results if r[1] > LIMIT], key=lambda r: -r[1])
+    print(f"{font_name}: checked {len(results)} glyphs; more than {LIMIT} points differ: {len(bad)}")
+    print(" ".join(f"U+{c:04X}{chr(c)}:{n}" for c, n in bad[:40]))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,37 @@
+# polyline-font (仮の名前)
+
+折れ線 (ローポリ) のフォントの試作。Noto Sans Thin と Noto Sans JP Thin の字形を塗って細線化し、中心線を折れ線に単純化して、一定の太さの線として組み立てる。
+中心線では表せない塗りの字 (● ■ ★ など) は、Noto の可変フォントの字形を線の太さに合うウェイトで入れる。
+名前は決まっていない。出力のファミリー名とファイル名は仮の「Plabo Line Draft」。
+
+## 作り方
+
+```bash
+bash tools/glyphs.sh   # 中心線を build/ に書き出す (2〜3 分)
+bash tools/all.sh      # 3 つの太さ (Light・Regular・Bold) と可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く (6〜7 分)
+```
+
+- 要るもの: `kotlinc` と `kotlin` (Java は Android Studio の JBR)・Python 3 と fontTools・skia-pathops・pyclipper・Pillow・numpy・opentype-sanitizer。Python は既定で `~/.venvs/plabo` のものを使い、`PYTHON=<python のパス>` で変えられる
+- 塗りの字の一覧 (`tools/noto-glyphs.txt`) は `tools/filled.py build fonts/NotoSansJP-Thin.otf` で書き直す (`all.sh` からは呼ばない。日本語の組の字が変わったときに走らせる)
+- 道具ごとの説明は、各ファイルの頭にある
+
+## ファイル
+
+- `tools/`: 道具。`Skeleton.kt` (細線化・線をたどる・単純化) と `FontGlyphs.kt` (中心線を書き出す) は、アプリ Plabo の発光する線の文字の求め方を取り出したもの
+- `fonts/`: 元のフォント (下の表)
+- `build/`: 出力 (Git に入れない)
+
+## 元のフォント
+
+| ファイル | フォント・バージョン | 入手元 | 使い道 |
+| - | - | - | - |
+| `NotoSans-Thin.ttf` | Noto Sans Thin 2.015 | `notofonts/notofonts.github.io` の `fonts/NotoSans/unhinted/ttf/` | 英字の組の中心線・カーニング |
+| `NotoSansJP-Thin.otf` | Noto Sans JP Thin 2.004 | `notofonts/noto-cjk` の `Sans/SubsetOTF/JP/` | 日本語の組の中心線 |
+| `NotoSansJP-VF.ttf` | Noto Sans JP 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosansjp/NotoSansJP[wght].ttf` | 塗りの字 (日本語の組) |
+| `NotoSans-VF.ttf` | Noto Sans 2.015 (可変。wght・wdth) | `google/fonts` の `ofl/notosans/NotoSans[wdth,wght].ttf` | 塗りの字 (英字の組) |
+
+## ライセンス
+
+- 元のフォントは SIL Open Font License 1.1 (ライセンス文は `fonts/` の `*-OFL.txt` と `NotoSansCJK-LICENSE.txt`)。Noto Sans JP の著作権表示は 'Source' を予約フォント名にしている
+- 作ったフォントも元のフォントから作ったものなので OFL 1.1 に従う。著作権の欄には元の 2 つの表示を入れている
+- 道具のコードのライセンスは決めていない
