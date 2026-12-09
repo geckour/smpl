@@ -2,7 +2,8 @@
 # 描いたものを比べ、食い違う点の多い字を挙げる (重なりを除く処理で、部品が打ち消し合ったり、欠けたりしていないか)。
 # 字形は、FreeType を通さず、フォントの輪郭 (直線だけの多角形) を直接塗る (FreeType はヒンティングで横線を画素に寄せ、ずれて見えるため)。
 # 線端が丸でないとき (flat・flat-miter) は、線の頂点のまわり (尖った角が届く、半径 = 太さ + 2 点) を比べず、線の本体だけを比べる
-# (端の形とつなぎ目は、見本で目で見る)。Noto の字形のまま入れた字 (noto-glyphs.txt・noto-latin-glyphs.txt) は外す。
+# (端の形とつなぎ目は、見本で目で見る)。Noto の字形のまま入れた字 (noto-glyphs.txt・noto-latin-glyphs.txt) と、その縦の字形は外す。
+# 縦書きの字形 (vert.txt。cmap にない) も、字の名前で見る
 # 使い方: ~/.venvs/plabo/bin/python -I tools/verify_font.py build PlaboLineDraft-Regular.ttf 60 [round|flat|flat-miter]
 import sys
 from multiprocessing import Pool
@@ -27,15 +28,15 @@ CAPS = None
 def init(font_path, width, caps):
     global FONT, WIDTH, CAPS
     font = TTFont(font_path)
-    FONT = (font.getBestCmap(), font["glyf"])
+    FONT = font["glyf"]
     WIDTH = width
     CAPS = caps
 
 
 def rasterized(code):
     """フォントの字形を塗った絵: 輪郭を面積の大きい順に、外側 (時計回り) は塗り、内側 (反時計回り) は抜く"""
-    cmap, glyf = FONT
-    glyph = glyf[cmap[code]]
+    glyf = FONT
+    glyph = glyf[bf.glyph_name(code)]
     image = Image.new("L", (CW, CH), 0)
     if glyph.numberOfContours <= 0:
         return image
@@ -89,15 +90,16 @@ def main():
     base, font_name, width = Path(sys.argv[1]), sys.argv[2], float(sys.argv[3])
     caps = sys.argv[4] if len(sys.argv) > 4 else "flat-miter"
     glyphs = {}
-    for name in ("jp", "latin"):
-        glyphs.update(bf.read(base / f"{name}.txt", latin=name == "latin"))
+    for name in ("vert", "jp", "latin"):
+        if (base / f"{name}.txt").exists():
+            glyphs.update(bf.read(base / f"{name}.txt", latin=name == "latin"))
     noto = bf.filled_codes()  # Noto の字形のまま入れた字 (noto-glyphs.txt と noto-latin-glyphs.txt)
-    glyphs = {c: g for c, g in glyphs.items() if c not in noto}
+    glyphs = {c: g for c, g in glyphs.items() if bf.source_of(c) not in noto}
     with Pool(initializer=init, initargs=(str(base / font_name), width, caps)) as pool:
         results = pool.map(check, glyphs.items(), chunksize=128)
     bad = sorted([r for r in results if r[1] > LIMIT], key=lambda r: -r[1])
     print(f"{font_name}: checked {len(results)} glyphs; more than {LIMIT} points differ: {len(bad)}")
-    print(" ".join(f"U+{c:04X}{chr(c)}:{n}" for c, n in bad[:40]))
+    print(" ".join(f"{bf.label(c)}:{n}" for c, n in bad[:40]))
 
 
 if __name__ == "__main__":

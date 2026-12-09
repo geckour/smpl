@@ -17,12 +17,20 @@ import kotlin.math.roundToInt
 // at the usual tolerance (a tilde turns into a slanted stroke and reads as an acute).
 // Each line of the output: the code point in hex, a tab, then "advance|polyline;polyline;…" in DATA_UNITS per em (a polyline being
 // "x,y x,y …" with a leading @ when it is closed; the origin is the left end of the baseline, y upwards).
+// With --glyphs, the second file lists glyphs by number instead (lines of "<glyph number><tab><name><tab><code point of the
+// character it stands for, in hex>": the vertical forms, which have no code point), and each line of the output starts with the name;
+// the tolerances of the character it stands for apply.
 // The characters are worked on in parallel, each thread with its own copy of the font.
 
 fun main(args: Array<String>) {
     val base = Font.createFont(Font.TRUETYPE_FONT, File(args[0]))
     val fonts = ThreadLocal.withInitial { base.deriveFont(RASTER_EM.toFloat()) }
-    val characters = File(args[1]).readText().codePoints().toArray().filter { it != '\n'.code && it != '\r'.code }.distinct().sorted()
+    // what to draw: (label of the output line, the character it stands for, the glyph number or null to draw the character itself)
+    val byGlyph = "--glyphs" in args
+    val items = if (byGlyph) File(args[1]).readLines().filter { it.isNotBlank() }.map { line ->
+        val (gid, name, code) = line.split('\t'); Triple(name, code.trim().toInt(16), gid.toInt())
+    } else File(args[1]).readText().codePoints().toArray().filter { it != '\n'.code && it != '\r'.code }.distinct().sorted()
+        .map { Triple("%04X".format(it), it, null as Int?) }
     val tolerance = args[2].toFloat()
     val out = File(args[3])
     // after the four arguments: the overrides file and the mark tolerance, and the flag --rethin anywhere (see where it is used)
@@ -35,18 +43,20 @@ fun main(args: Array<String>) {
     val hollow = rows.filter { row -> row.drop(2).any { it.trim() == "hollow" } }.map { it[0].codePointAt(0) }.toSet()
     val markTolerance = optional.getOrNull(1)?.toFloat()
     val context = FontRenderContext(null, false, true)
-    val retried = java.util.concurrent.ConcurrentLinkedQueue<Int>()
-    val dotted = java.util.concurrent.ConcurrentLinkedQueue<Int>()
+    val retried = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    val dotted = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
-    fun encode(codePoint: Int): String? {
+    fun encode(item: Triple<String, Int, Int?>): String? {
+        val (label, codePoint, glyph) = item
         val font = fonts.get()
-        if (!font.canDisplay(codePoint)) return null
+        if (glyph == null && !font.canDisplay(codePoint)) return null
         val limit = overrides[codePoint] ?: tolerance
-        val glyphs = font.createGlyphVector(context, String(Character.toChars(codePoint)))
+        val glyphs = if (glyph != null) font.createGlyphVector(context, intArrayOf(glyph))
+            else font.createGlyphVector(context, String(Character.toChars(codePoint)))
         val advance = (glyphs.getGlyphMetrics(0).advanceX / RASTER_EM * DATA_UNITS).roundToInt()
         val shape = glyphs.getGlyphOutline(0)
         val box = shape.bounds
-        if (box.isEmpty) return "%04X\t%d|".format(codePoint, advance)
+        if (box.isEmpty) return "%s\t%d|".format(label, advance)
         val pad = 4
         val image = BufferedImage(box.width + 2 * pad, box.height + 2 * pad, BufferedImage.TYPE_BYTE_GRAY)
         val g = image.createGraphics()
@@ -66,13 +76,13 @@ fun main(args: Array<String>) {
             val leftOther = lost(filled, other)
             if (leftOther * 2 < left && left - leftOther > LOST_MIN) {
                 skeleton = other
-                retried += codePoint
+                retried += label
             }
         }
         // The thinning can also wipe out a round dot whole (which one goes depends on where it falls on the pixels: a dot of ※ and of ：,
         // two of the three of ⅷ). A piece of the shape that keeps no pixel of the lines gets a dot at its middle, drawn like the others.
         val vanished = vanishedPieces(filled, skeleton)
-        if (vanished.isNotEmpty()) dotted += codePoint
+        if (vanished.isNotEmpty()) dotted += label
         val parts = ArrayList<String>()
         val traces = tracesOf(skeleton, SPUR * RASTER_EM, DOT * RASTER_EM) + vanished.map { dotAt(it, DOT * RASTER_EM) }
         for ((index, trace) in traces.withIndex()) {
@@ -89,20 +99,20 @@ fun main(args: Array<String>) {
             if (ring.size < 2) continue
             parts += (if (closed) "@" else "") + ring.joinToString(" ") { "${it.first},${it.second}" }
         }
-        return "%04X\t%d|%s".format(codePoint, advance, parts.joinToString(";"))
+        return "%s\t%d|%s".format(label, advance, parts.joinToString(";"))
     }
 
     val started = System.currentTimeMillis()
     if (markTolerance != null) println("marks (lines under $MARK_SIZE em that touch no other line) at $markTolerance%")
-    val results = characters.parallelStream().map { encode(it) ?: "" }.collect(Collectors.toList())
+    val results = items.parallelStream().map { encode(it) ?: "" }.collect(Collectors.toList())
     val lines = results.filter { it.isNotEmpty() }
-    val missing = characters.zip(results).filter { it.second.isEmpty() }.map { "U+%04X".format(it.first) }
+    val missing = items.zip(results).filter { it.second.isEmpty() }.map { it.first.first }
     out.writeText(lines.joinToString("\n", postfix = "\n"))
-    println("wrote $out: ${lines.size} characters in ${(System.currentTimeMillis() - started) / 1000} s" +
+    println("wrote $out: ${lines.size} ${if (byGlyph) "glyphs" else "characters"} in ${(System.currentTimeMillis() - started) / 1000} s" +
         (if (overrides.isEmpty()) "" else ", ${overrides.size} with their own tolerance") +
         (if (hollow.isEmpty()) "" else ", ${hollow.size} hollowed") +
-        (if (retried.isEmpty()) "" else ", thinned again (grown) ${retried.size}: ${retried.sorted().joinToString(" ") { "U+%04X".format(it) }}") +
-        (if (dotted.isEmpty()) "" else ", dots for pieces the thinning wiped out ${dotted.size}: ${dotted.sorted().joinToString(" ") { "U+%04X".format(it) }}") +
+        (if (retried.isEmpty()) "" else ", thinned again (grown) ${retried.size}: ${retried.sorted().joinToString(" ")}") +
+        (if (dotted.isEmpty()) "" else ", dots for pieces the thinning wiped out ${dotted.size}: ${dotted.sorted().joinToString(" ")}") +
         if (missing.isEmpty()) "" else ", missing ${missing.size} (${missing.take(10).joinToString(" ")}…)")
 }
 

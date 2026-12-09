@@ -1,7 +1,7 @@
 # 線の文字の可変フォントの、間の太さの形を確かめる: 可変フォントを wght で切り出した字形 (重なりを残したまま) の点が、
 # 型 (build_font.py の stroke_templates) をその太さで置いた点と、どれだけずれるかを、線の字すべてで測る
 # (型は太さに比例して動く点でできているので、型の間を補間した形は、その太さで作った形とそろうはず。ずれは丸めの 1 単位ほど)。
-# Noto の字形のまま入れた字は外す。
+# Noto の字形のまま入れた字 (と、その縦の字形) は外す。縦書きの字形 (vert.txt。cmap にない) も、字の名前で見る。
 # 使い方: ~/.venvs/plabo/bin/python -I tools/check_variable.py build 'PlaboLineDraft[wght].ttf' 350 550
 import sys
 from multiprocessing import Pool
@@ -37,25 +37,26 @@ def deviation(task):
 def main():
     base, font_name, weights = Path(sys.argv[1]), sys.argv[2], [float(w) for w in sys.argv[3:]]
     glyphs = {}
-    for name in ("jp", "latin"):
-        glyphs.update(bf.read(base / f"{name}.txt", latin=name == "latin"))
+    for name in ("vert", "jp", "latin"):
+        if (base / f"{name}.txt").exists():
+            glyphs.update(bf.read(base / f"{name}.txt", latin=name == "latin"))
     noto = bf.filled_codes()  # Noto の字形のまま入れた字 (noto-glyphs.txt と noto-latin-glyphs.txt)
     variable = TTFont(base / font_name)
     for weight in weights:
         font = instancer.instantiateVariableFont(variable, {"wght": weight}, inplace=False)
-        cmap, glyf = font.getBestCmap(), font["glyf"]
+        names, glyf = set(font.getGlyphOrder()), font["glyf"]
         width = width_at(weight)
         tasks = []
         for code, (advance, polylines, proportional) in glyphs.items():
-            if code in noto or code not in cmap or not polylines:
+            if bf.source_of(code) in noto or bf.glyph_name(code) not in names or not polylines:
                 continue
-            coordinates, _, _ = glyf[cmap[code]].getCoordinates(glyf)
+            coordinates, _, _ = glyf[bf.glyph_name(code)].getCoordinates(glyf)
             tasks.append((code, polylines, proportional, [tuple(p) for p in coordinates], width))
         with Pool() as pool:
             results = pool.map(deviation, tasks, chunksize=64)
         bad = sorted([r for r in results if r[1] > LIMIT], key=lambda r: -r[1])
         print(f"wght {weight:g} (stroke {width:g}): checked {len(results)} glyphs; max deviation {max(r[1] for r in results):.2f}; over {LIMIT}: {len(bad)}")
-        print(" ".join(f"U+{c:04X}{chr(c)}:{d:.1f}" for c, d in bad[:40]))
+        print(" ".join(f"{bf.label(c)}:{d:.1f}" for c, d in bad[:40]))
 
 
 if __name__ == "__main__":

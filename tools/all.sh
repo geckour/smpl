@@ -5,7 +5,7 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 F=tools; N=fonts; B=build; P="${PYTHON:-$HOME/.venvs/plabo/bin/python} -I"
-$P $F/build_font.py $B --sets latin,jp --noto $N/NotoSansJP-VF.ttf --noto-latin $N/NotoSans-VF.ttf --kern $N/NotoSans-Thin.ttf --variable
+$P $F/build_font.py $B --sets latin,jp,vert --noto $N/NotoSansJP-VF.ttf --noto-latin $N/NotoSans-VF.ttf --latin-layout $N/NotoSans-Thin.ttf --vertical $N/NotoSansJP-Thin.otf --variable
 $P $F/verify_font.py $B PlaboLineDraft-Light.ttf 30
 $P $F/verify_font.py $B PlaboLineDraft-Regular.ttf 60
 $P $F/verify_font.py $B PlaboLineDraft-Bold.ttf 100
@@ -15,6 +15,8 @@ $P $F/instance_font.py "$B/PlaboLineDraft[wght].ttf" 350 $B/Instance-350.ttf
 $P $F/instance_font.py "$B/PlaboLineDraft[wght].ttf" 550 $B/Instance-550.ttf
 $P $F/verify_font.py $B Instance-350.ttf 45
 $P $F/verify_font.py $B Instance-550.ttf 80
+# 英字の記号の位置合わせ (mark・mkmk のアンカーが、字のずらし分だけ動いているか)
+$P $F/check_marks.py $B PlaboLineDraft-Light.ttf PlaboLineDraft-Regular.ttf PlaboLineDraft-Bold.ttf Instance-350.ttf Instance-550.ttf
 # ブラウザがウェブフォントを読み込むときの検査 (OTS): TTF・WOFF・WOFF2 で通るか・通したあとも意味が同じか
 $P $F/check_ots.py $B "PlaboLineDraft[wght].ttf" PlaboLineDraft-Light.ttf PlaboLineDraft-Regular.ttf PlaboLineDraft-Bold.ttf
 # 線端の比べ (tools/compare-chars.txt の字)
@@ -25,3 +27,4 @@ $P $F/specimen.py $B overview
 $P $F/specimen.py $B kanji
 $P $F/specimen.py $B variable
 $P $F/specimen.py $B latin
+$P $F/specimen.py $B vertical

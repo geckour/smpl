@@ -2,7 +2,9 @@
 #   フォントごとに TTF のまま・WOFF・WOFF2 (fontTools で縮める) の 3 つを OTS に通し、通ったかと、OTS が戻したものの意味が元と同じか
 #   (字の割り当て・名前・字形の点と曲線のフラグ・命令・可変の差分の数) を見る。違えば終了コード 1
 #   重なりのフラグ (OVERLAP_SIMPLE) は別に数える。手元の OTS (ots-python 9.2.0) は WOFF2 を戻すときにフラグを戻さない (2026-12-08 に確認)。
-#   フラグが消えても止めずに、数を書く (Mac の描画はフラグのあるなしで同じ。FreeType は交わりの数画素が少し明るくなる = local-notes/stroke-font.md)
+#   フラグが消えても止めずに、数を書く (Mac の描画はフラグのあるなしで同じ。FreeType は交わりの数画素が少し明るくなる = notes/stroke-font.md)
+#   BASE の表は、OTS が扱わずに落とす (元の Noto Sans JP の OTF と可変フォントでも同じ。2026-12-09 に確認)。落ちるのは見込みどおりとして止めず、書く。
+#   縦書きの意味 (vmtx の縦の送りと上の余白・GSUB の vert と vrt2 の置き換え) も比べる
 # 使い方: ~/.venvs/plabo/bin/python -I tools/check_ots.py build <フォント…>
 #   (OTS は ~/.venvs/plabo に入れた opentype-sanitizer)
 import sys
@@ -13,7 +15,11 @@ from pathlib import Path
 import ots
 from fontTools.ttLib import TTFont
 
+sys.path.insert(0, str(Path(__file__).parent))
+import vertical  # noqa: E402
+
 FLAVORS = [None, "woff", "woff2"]
+DROPPED = {"BASE"}  # OTS が扱わずに落とす表 (見込みどおり)
 
 
 def _code(glyph):
@@ -34,8 +40,12 @@ def compare(a, b):
     names = lambda font: sorted((r.nameID, r.platformID, r.platEncID, r.langID, r.toUnicode()) for r in font["name"].names)
     if names(a) != names(b):
         problems.append(f"name records differ: dropped {sorted(set(names(a)) - set(names(b)))}")
-    if sorted(a.keys()) != sorted(b.keys()):
+    if set(a.keys()) - DROPPED != set(b.keys()) - DROPPED:
         problems.append(f"tables {sorted(a.keys())} -> {sorted(b.keys())}")
+    if "vmtx" in a and ("vmtx" not in b or a["vmtx"].metrics != b["vmtx"].metrics):
+        problems.append("vmtx differs")
+    if "GSUB" in a and ("GSUB" not in b or vertical.substitutions(a) != vertical.substitutions(b)):
+        problems.append("GSUB vert/vrt2 differs")
     if a.getGlyphOrder() != b.getGlyphOrder():
         problems.append("glyph order differs")
         return problems
@@ -75,6 +85,9 @@ def check(source, flavor, tmp):
     original, sanitized = TTFont(source), TTFont(out)
     problems = compare(original, sanitized)
     flags = f"overlap flag {_overlaps(original)} -> {_overlaps(sanitized)}"
+    dropped = sorted(DROPPED & (set(original.keys()) - set(sanitized.keys())))
+    if dropped:
+        flags += f"; dropped as expected: {', '.join(dropped)}"
     if problems:
         return f"{source.name} {label} ({size}): OTS passed but changed meaning: {'; '.join(problems)} ({flags})", False
     return f"{source.name} {label} ({size}): OTS passed, same meaning ({flags})", True

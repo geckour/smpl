@@ -2,9 +2,13 @@ import kotlin.math.hypot
 
 // The centre lines of glyphs: a filled glyph is thinned down to lines one pixel wide (Zhang–Suen), the lines are followed into
 // polylines, pruned of the short spurs thinning leaves, and simplified (Douglas–Peucker). Used by FontGlyphs.kt.
-// Copied on 2026-12-09, unchanged, from the studies of the glowing stroke text of the app Plabo (its local-tools/text-study: the
-// simplification from TextMock.kt, the thinning and the tracing from TextSkeleton.kt, DATA_UNITS from GlyphData.kt), leaving out
-// what draws with the app's code.
+// Copied on 2026-12-09 from the studies of the glowing stroke text of the app Plabo (its local-tools/text-study: the simplification
+// from TextMock.kt, the thinning and the tracing from TextSkeleton.kt, DATA_UNITS from GlyphData.kt), leaving out what draws with the
+// app's code. Changed on 2026-12-09, in the tracing only (tracesOf; the app's line data is made with the code as it was): where the
+// thinning leaves a line two pixels thick, a line that runs into the pixels another line has taken is joined to that line instead of
+// ending just short of it (the gap in the top edge of ▩, the open bottom of the 口 of 鑾); a line does not stop at the node it left
+// for its first four pixels, not two (the loop of ㆠ stopped as a tiny ring right at its node and was then followed in short pieces);
+// and the short pieces a ring without a node breaks into are dropped (the ticks on Ơ and ｇ).
 
 typealias P = Pair<Float, Float>
 
@@ -113,20 +117,49 @@ fun tracesOf(skeleton: Array<BooleanArray>, spur: Float, dot: Float): List<Trace
     class Edge(var points: List<P>, var a: Int, var b: Int)
     val edges = ArrayList<Edge>()
     val visited = Array(h) { BooleanArray(w) }
+    val owner = Array(h) { IntArray(w) { -1 } }  // which edge (its index) took the pixel
     fun centre(x: Int, y: Int): P = x + 0.5f to y + 0.5f
     for (y in 0 until h) for (x in 0 until w) if (node[y][x]) {
         val start = cluster[y][x]
         for ((dx, dy) in AROUND) {
             var cx = x + dx; var cy = y + dy
             if (!on(cx, cy) || node[cy][cx] || visited[cy][cx]) continue
-            val points = arrayListOf(centres[start], centre(cx, cy)); visited[cy][cx] = true
+            val points = arrayListOf(centres[start], centre(cx, cy)); visited[cy][cx] = true; owner[cy][cx] = edges.size
             var px = x; var py = y; var end = -1; var steps = 1
             while (true) {
-                // a node next to this pixel ends the edge (but not the node the edge has only just left)
-                val stop = AROUND.map { cx + it.first to cy + it.second }.firstOrNull { (qx, qy) -> on(qx, qy) && node[qy][qx] && !(qx == px && qy == py) && !(steps <= 2 && cluster[qy][qx] == start) }
+                // a node next to this pixel ends the edge (but not the node the edge has only just left: not within its first four pixels)
+                val stop = AROUND.map { cx + it.first to cy + it.second }.firstOrNull { (qx, qy) -> on(qx, qy) && node[qy][qx] && !(qx == px && qy == py) && !(steps <= 4 && cluster[qy][qx] == start) }
                 if (stop != null) { end = cluster[stop.second][stop.first]; points += centres[end]; break }
                 val next = AROUND.map { cx + it.first to cy + it.second }.firstOrNull { (qx, qy) -> on(qx, qy) && !node[qy][qx] && !visited[qy][qx] } ?: break
-                px = cx; py = cy; cx = next.first; cy = next.second; visited[cy][cx] = true; points += centre(cx, cy); steps++
+                px = cx; py = cy; cx = next.first; cy = next.second; visited[cy][cx] = true; owner[cy][cx] = edges.size; points += centre(cx, cy); steps++
+            }
+            // Stuck on pixels another edge has taken (where the thinning left the line two pixels thick): end at a node within two pixels,
+            // or else split the edge that took the neighbouring pixel there, making a node, and end at it
+            if (end < 0) {
+                var best = -1; var bestD = Int.MAX_VALUE
+                for (dy in -2..2) for (dx in -2..2) {
+                    val qx = cx + dx; val qy = cy + dy
+                    if (on(qx, qy) && node[qy][qx] && !(steps <= 4 && cluster[qy][qx] == start) && dx * dx + dy * dy < bestD) { bestD = dx * dx + dy * dy; best = cluster[qy][qx] }
+                }
+                if (best >= 0) { end = best; points += centres[end] }
+                else {
+                    val me = edges.size
+                    val contact = AROUND.map { cx + it.first to cy + it.second }.firstOrNull { (qx, qy) -> on(qx, qy) && !(qx == px && qy == py) && owner[qy][qx] >= 0 && owner[qy][qx] != me }
+                    if (contact != null) {
+                        val (qx, qy) = contact; val j = owner[qy][qx]; val other = edges[j]
+                        val at = other.points.indexOf(centre(qx, qy))
+                        if (at > 0 && at < other.points.size - 1) {
+                            val id = centres.size; centres += centre(qx, qy)
+                            val first = Edge(other.points.subList(0, at + 1).toList(), other.a, id)
+                            val second = Edge(other.points.subList(at, other.points.size).toList(), id, other.b)
+                            edges[j] = first; edges += second
+                            for (p in second.points.drop(1)) { val ox = (p.first - 0.5f).toInt(); val oy = (p.second - 0.5f).toInt(); if (ox in 0 until w && oy in 0 until h && owner[oy][ox] == j) owner[oy][ox] = edges.size - 1 }
+                            end = id; points += centres[id]
+                            // this edge goes in after the second half of the split one, one index later
+                            for (p in points) { val ox = (p.first - 0.5f).toInt(); val oy = (p.second - 0.5f).toInt(); if (ox in 0 until w && oy in 0 until h && owner[oy][ox] == me) owner[oy][ox] = me + 1 }
+                        }
+                    }
+                }
             }
             edges += Edge(points, start, end)
         }
@@ -140,6 +173,9 @@ fun tracesOf(skeleton: Array<BooleanArray>, spur: Float, dot: Float): List<Trace
             val next = AROUND.map { cx + it.first to cy + it.second }.firstOrNull { (qx, qy) -> on(qx, qy) && !node[qy][qx] && !visited[qy][qx] } ?: break
             cx = next.first; cy = next.second; visited[cy][cx] = true; points += centre(cx, cy)
         }
+        // a piece of a ring that got stuck before closing, shorter than a spur, is dropped (what thinning left beside the line)
+        val f = points.first(); val l = points.last()
+        if ((kotlin.math.abs(f.first - l.first) > 1.5f || kotlin.math.abs(f.second - l.second) > 1.5f) && lengthOf(points) < spur) continue
         rings += Trace(points, true)
     }
     fun degree(id: Int) = edges.sumOf { (if (it.a == id) 1 else 0) + (if (it.b == id) 1 else 0) }

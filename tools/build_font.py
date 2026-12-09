@@ -12,8 +12,14 @@
 #           ウェイトの字形のまま入れる (filled.py が一覧を書く)。--noto-list で一覧のファイルを変えられる
 #   --variable: 可変フォント <名前>[wght].ttf も作る (flat-miter だけ。12-08 のあなたの「どちらもおすすめの方向で」)。軸は wght 300〜700 で、
 #           Light (300)・Regular (400、既定)・Bold (700) の 3 つを型にする。型は <出力>/masters/ に書く
-#   --kern: 英字の元のフォント (fonts/NotoSans-Thin.ttf) の GPOS の kern を、英字の組の字の分だけ引き継ぐ
-#           (12-09 のあなたの「a」)。英字の送り幅は左右に同じだけ足すので、値はそのまま使う。GDEF (マークを除いて数える仕組み) も一緒に
+#   --latin-layout: 英字の元のフォント (fonts/NotoSans-Thin.ttf) の GPOS の kern・mark・mkmk と GSUB の ccmp を、英字の組の字の分だけ
+#           引き継ぐ (kern は 12-09 のあなたの「a」、mark・mkmk・ccmp は 12-09 の b)。GDEF も一緒に。英字は太らせた分の送り幅を左右に同じだけ
+#           足して字を右にずらすので、kern の値はそのまま、mark・mkmk のアンカーはその字のずらし分だけ右へ動かす (shift_anchors)。
+#           可変フォントでは、GPOS・GDEF を型ごとに (ずらし分の違うアンカーで) 入れ、varLib が太さで動くアンカーにする。
+#           ccmp は縦書きの vert・vrt2 と 1 つの GSUB にまとめる (merge_gsub)
+#   --vertical: 縦書き (12-09 のあなたの「a」)。日本語の元のフォント (fonts/NotoSansJP-Thin.otf) から、縦の送りと原点 (vmtx・VORG) で
+#           vhea・vmtx を、vert・vrt2 (縦組みで縦の字形に置き換える) で GSUB を、BASE (字面の枠と欧文のベースラインの位置) をそのまま作る。
+#           cmap にない縦の字形は、--sets の vert (glyphs.sh が字形の番号で書き出す。名前は uni3041.vert など) から
 #
 # flat-miter の輪郭 (stroke_templates) は、どの点も「中心線の点 + 太さの半分 × 決まった向き」で、太さに比例して動く。なので、
 # 太さの違う型どうしで点の数と並びがそろい、間の太さも型の間を補間してぴったり求まる (可変フォントの型にそのまま使える)。
@@ -22,6 +28,7 @@
 import argparse
 import io
 import math
+import sys
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -29,21 +36,32 @@ import pathops
 import pyclipper
 from fontTools import subset, varLib
 from fontTools.designspaceLib import DesignSpaceDocument
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
 from fontTools.otlLib.builder import buildStatTable
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
-from fontTools.ttLib import TTFont
+from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables._g_l_y_f import flagOverlapSimple
+
+sys.path.insert(0, str(Path(__file__).parent))  # python -I では、このディレクトリが読み込みの道にない
+import vertical  # noqa: E402
 
 DATA_UNITS = 200  # 中心線のデータの目盛り (1 em)
 UPM = 1000
 SCALE = UPM // DATA_UNITS
 FAMILY = "Plabo Line Draft"  # 試作の仮の名前 (Noto・Source・Google を名前に使わない)
 VERSION = "Version 0.500; prototype"
-ASCENT, DESCENT = 1100, -300
+# 縦・横のメトリクス (12-09 から。Noto Sans JP と同じ値): 行の高さは hhea と usWinAscent・usWinDescent の 1160 + 288 = 1.448 em
+# (前は仮の 1100 + 300)。sTypoAscender・sTypoDescender は字面の枠 (ideographic em-box) にする (OS/2 の仕様: 縦組みもする CJK の
+# フォントは em-box の上下にしないと、縦組みが崩れる)。USE_TYPO_METRICS は付けない (付けると、行の高さが em-box の 1 em になる)。
+# win は墨の外接箱より小さい (〱 〲 の縦 2 em の字や下に付く結合文字は、古い Windows の描き方 (GDI) で切れる。Noto Sans JP も同じ)
+ASCENT, DESCENT = 1160, -288  # hhea と usWinAscent・usWinDescent
+TYPO_ASCENT, TYPO_DESCENT = 880, -120  # em-box (BASE の ideo と同じ)
+VERT_ORIGIN = 880  # 縦組みの原点の高さ (em-box の上。Noto Sans JP の VORG の既定)。英字の組の字も、これと送り 1 em
+VHEA_ASCENT, VHEA_DESCENT = 500, -500  # 縦組みの行の、中心線から左右の幅 (Noto Sans JP と同じ)
 # スタイルの名前 → (usWeightClass = 可変フォントの wght の値, 線の太さ (1 em = 1000))
 WEIGHTS = {"Light": (300, 30), "Regular": (400, 60), "Bold": (700, 100)}
 DEFAULT_STYLE = "Regular"  # 可変フォントの既定の型
@@ -62,7 +80,8 @@ NOTDEF = [(True, [(100, 0), (500, 0), (500, 700), (100, 700)])]
 
 
 def read(path: Path, latin: bool):
-    """コードポイント → (送り幅, [(閉じているか, 点の並び)], 送り幅を太さに合わせて広げるか)。単位はフォントの単位 (UPM)"""
+    """コードポイント → (送り幅, [(閉じているか, 点の並び)], 送り幅を太さに合わせて広げるか)。単位はフォントの単位 (UPM)。
+    cmap にない字形 (縦の字形。vert.txt) は、コードポイントの代わりに名前 (str) で"""
     glyphs = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         code, data = line.split("\t")
@@ -75,8 +94,24 @@ def read(path: Path, latin: bool):
             polylines.append((closed, points))
         # 英字と、日本語のフォントの字のうち全角 (1 em) でも半角 (0.5 em) でもない幅の字 (プロポーショナルの欧文など) は、送り幅を広げる。
         # 幅 0 の字 (結合文字) は広げない (12-09 まで広げていて、前の字との間が空いた)
-        glyphs[int(code, 16)] = (advance, polylines, advance > 0 and (latin or advance not in (UPM, UPM // 2)))
+        glyphs[code if "." in code else int(code, 16)] = (advance, polylines, advance > 0 and (latin or advance not in (UPM, UPM // 2)))
     return glyphs
+
+
+def ordered(keys):
+    """字の並び: コードポイントの順、そのあとに名前で持つ字形 (cmap にない縦の字形) の名前の順"""
+    keys = set(keys)
+    return sorted(k for k in keys if isinstance(k, int)) + sorted(k for k in keys if isinstance(k, str))
+
+
+def source_of(key) -> int:
+    """字のコードポイント。名前で持つ縦の字形は、元の字の"""
+    return vertical.source_code(key) if isinstance(key, str) else key
+
+
+def label(key) -> str:
+    """報告に書く字の名前"""
+    return key if isinstance(key, str) else f"U+{key:04X}{chr(key)}"
 
 
 def extra_advance(width: float, proportional: bool) -> int:
@@ -334,15 +369,17 @@ def noto_weight(font, width: float, stems=("丨", "一")) -> float:
 
 
 def noto_glyphs(font, codes, weight, overlaps=False):
-    """Noto の字形 (部品を分解したもの): コードポイント → (送り幅, ペンの操作の並び)。
+    """Noto の字形 (部品を分解したもの): コードポイント → (送り幅, ペンの操作の並び)。縦の字形の名前 (str) なら、元の字の Noto の縦の字形 (vert)。
     overlaps が偽なら重なりを除く (失敗したら、そのまま)。真なら元の輪郭のまま (可変フォントの型。ウェイトが違っても点の並びがそろう)"""
     cmap = font.getBestCmap()
+    vert = vertical.substitutions(font)["vert"] if any(isinstance(c, str) for c in codes) else {}
     glyphs = font.getGlyphSet(location={"wght": weight})
     result = {}
     for code in codes:
-        if code not in cmap:
+        name = vert.get(cmap.get(source_of(code))) if isinstance(code, str) else cmap.get(code)
+        if name is None:
             continue
-        glyph = glyphs[cmap[code]]
+        glyph = glyphs[name]
         recording = DecomposingRecordingPen(glyphs)
         glyph.draw(recording)
         value = recording.value
@@ -361,14 +398,19 @@ def noto_glyphs(font, codes, weight, overlaps=False):
     return result
 
 
-def kerning_source(path, codes) -> bytes:
-    """英字の元のフォントを、codes の字と GPOS の kern (と GDEF) だけに絞ったもの (attach_kerning に渡す)。
-    部品の字を引き込まないように、絞る前に輪郭 (glyf) を外す (このフォントの字は部品を持たない)"""
+LATIN_FEATURES = ["kern", "mark", "mkmk", "ccmp"]  # 英字の元のフォントから引き継ぐ feature
+
+
+def latin_layout_source(path, codes) -> bytes:
+    """英字の元のフォントを、codes の字と LATIN_FEATURES (と GDEF) だけに絞ったもの (attach_latin_gpos・attach_latin_gsub に渡す)。
+    部品の字を引き込まないように、絞る前に輪郭 (glyf) を外す (このフォントの字は部品を持たない)。cmap にない字形 (小型大文字・
+    大文字用の記号など) は足さず (layout_closure)、それを指す規則は落ちる"""
     font = TTFont(path)
     for tag in ("glyf", "loca"):
         del font[tag]
     options = subset.Options()
-    options.layout_features = ["kern"]
+    options.layout_features = LATIN_FEATURES
+    options.layout_closure = False
     options.name_IDs = []
     options.notdef_outline = False
     options.glyph_names = True
@@ -381,15 +423,58 @@ def kerning_source(path, codes) -> bytes:
     return buffer.getvalue()
 
 
-def attach_kerning(font, source: bytes):
-    """kerning_source の GDEF と GPOS を、字の名前をこのフォントの名前 (glyph_name) に付け替えて font に入れる。
-    名前の付け替えは、GDEF・GPOS を読む前に字の並びの名前を替えておく形 (読むときに、字の番号から新しい名前が付く)"""
-    kern = TTFont(io.BytesIO(source))
-    renamed = {glyph: glyph_name(code) for code, glyph in kern.getBestCmap().items()}
-    kern.setGlyphOrder([renamed.get(glyph, glyph) for glyph in kern.getGlyphOrder()])
+def _renamed_source(source: bytes) -> TTFont:
+    """latin_layout_source を、字の名前をこのフォントの名前 (glyph_name) に付け替えて開いたもの。
+    名前の付け替えは、表を読む前に字の並びの名前を替えておく形 (読むときに、字の番号から新しい名前が付く)"""
+    layout = TTFont(io.BytesIO(source))
+    renamed = {glyph: glyph_name(code) for code, glyph in layout.getBestCmap().items()}
+    layout.setGlyphOrder([renamed.get(glyph, glyph) for glyph in layout.getGlyphOrder()])
+    return layout
+
+
+def shift_anchors(gpos, shifts):
+    """mark・mkmk のアンカーを、その字のずらし分 (shifts: 字の名前 → 右へずらす量) だけ右へ動かす。記号の字 (送り幅 0) はずらさない"""
+    def move(anchor, glyph):
+        if anchor is not None:
+            anchor.XCoordinate += shifts.get(glyph, 0)
+    for lookup in gpos.table.LookupList.Lookup:
+        for sub in lookup.SubTable:
+            sub = getattr(sub, "ExtSubTable", sub)
+            if hasattr(sub, "MarkCoverage"):  # 記号を土台・合字に付ける
+                for glyph, record in zip(sub.MarkCoverage.glyphs, sub.MarkArray.MarkRecord):
+                    move(record.MarkAnchor, glyph)
+            if hasattr(sub, "BaseCoverage"):
+                for glyph, record in zip(sub.BaseCoverage.glyphs, sub.BaseArray.BaseRecord):
+                    for anchor in record.BaseAnchor:
+                        move(anchor, glyph)
+            if hasattr(sub, "LigatureCoverage"):
+                for glyph, attach in zip(sub.LigatureCoverage.glyphs, sub.LigatureArray.LigatureAttach):
+                    for component in attach.ComponentRecord:
+                        for anchor in component.LigatureAnchor:
+                            move(anchor, glyph)
+            if hasattr(sub, "Mark1Coverage"):  # 記号を記号に付ける
+                for glyph, record in zip(sub.Mark1Coverage.glyphs, sub.Mark1Array.MarkRecord):
+                    move(record.MarkAnchor, glyph)
+                for glyph, record in zip(sub.Mark2Coverage.glyphs, sub.Mark2Array.Mark2Record):
+                    for anchor in record.Mark2Anchor:
+                        move(anchor, glyph)
+
+
+def attach_latin_gpos(font, source: bytes, shifts):
+    """latin_layout_source の GDEF と GPOS (kern・mark・mkmk) を、アンカーを shifts だけ動かして font に入れる"""
+    layout = _renamed_source(source)
+    if "GPOS" in layout:
+        shift_anchors(layout["GPOS"], shifts)
     for tag in ("GDEF", "GPOS"):
-        if tag in kern:
-            font[tag] = kern[tag]
+        if tag in layout:
+            font[tag] = layout[tag]
+
+
+def attach_latin_gsub(font, source: bytes):
+    """latin_layout_source の GSUB (ccmp) を font に入れる (縦書きの vert・vrt2 は、あとで attach_vertical が混ぜる)"""
+    layout = _renamed_source(source)
+    if "GSUB" in layout:
+        font["GSUB"] = layout["GSUB"]
 
 
 NOTO_LISTS = ("noto-glyphs.txt", "noto-latin-glyphs.txt")  # Noto の字形のまま入れる字の一覧 (日本語の組・英字の組)
@@ -407,7 +492,8 @@ def filled_codes() -> set:
 
 
 def glyph_order(codes, kerning=None):
-    """字の並び。カーニングを付けるときは、英字の組の字を元のフォントと同じ順で .notdef のすぐあとに置き、ほかの字はコードポイントの順。
+    """字の並び。英字の組の GPOS・GSUB を付けるとき (kerning = latin_layout_source) は、英字の組の字を元のフォントと同じ順で .notdef の
+    すぐあとに置き、ほかの字はコードポイントの順。
     GPOS・GDEF の Coverage は元のフォントの字の番号の小さい順なので、このフォントの番号でも小さい順のままになる
     (12-09。コードポイントの順のままだと順が崩れ、fontTools が「Coverage is not sorted」と言って範囲の形で書き直していた)"""
     if kerning is None:
@@ -420,20 +506,100 @@ def glyph_order(codes, kerning=None):
     return [".notdef"] + [glyph_name(c) for c in first + [c for c in codes if c not in placed]]
 
 
-def glyph_name(code: int) -> str:
+def glyph_name(code) -> str:
+    if isinstance(code, str):
+        return code  # cmap にない字形 (縦の字形) は、名前で持っている
     if code == 0x20:
         return "space"
     return f"uni{code:04X}" if code <= 0xFFFF else f"u{code:05X}"
+
+
+def vertical_layout(source: TTFont, keys, latin_codes):
+    """縦書きの材料: (字の名前 → (縦の送り, 原点の高さ), {feature: {元の字の名前: 縦の字形の名前}}, BASE)。
+    縦の送りと原点は、日本語の組の字と縦の字形は元のフォントの vmtx・VORG から、英字の組の字は 1 em と VERT_ORIGIN。
+    置き換えは、元の字も縦の字形もこのフォントの日本語の組にあるものだけ"""
+    vmtx, vorg, cmap = source["vmtx"].metrics, source["VORG"], source.getBestCmap()
+    vert = vertical.substitutions(source)["vert"]
+    present = set(keys)
+    metrics = {}
+    for key in present:
+        if isinstance(key, str):
+            name = vert.get(cmap.get(source_of(key)))
+        else:
+            name = None if key in latin_codes else cmap.get(key)
+        if name is not None:
+            metrics[glyph_name(key)] = (vmtx[name][0], vorg.VOriginRecords.get(name, vorg.defaultVertOriginY))
+    jp_codes = {k for k in present if isinstance(k, int) and k not in latin_codes}
+    substitutions = {tag: {glyph_name(code): glyph_name(target) for code, target in mapping.items() if target in present}
+                     for tag, mapping in vertical.pairs(source, jp_codes).items()}
+    base = newTable("BASE")
+    base.table = source["BASE"].table  # 座標だけで、字の番号を指さない (BaseCoord の形 1)
+    return metrics, substitutions, base
+
+
+SCRIPTS = ("cyrl", "grek", "hani", "kana", "latn")  # GSUB の vert・vrt2 を付ける文字 (と DFLT。元のフォントと同じ。言語ごとの JAN は付けない)
+
+
+def merge_gsub(target, extra):
+    """GSUB の表 extra の lookup・feature・script を target に足す (extra の lookup はほかの lookup を指さないもの = 1 対 1 の置き換えだけ)。
+    同じ文字の script には、既定と言語ごとの全部の LangSys に extra の feature を足す。feature と script は名前の順に並べ直す"""
+    t, e = target.table, extra.table
+    lookup_offset, feature_offset = len(t.LookupList.Lookup), len(t.FeatureList.FeatureRecord)
+    t.LookupList.Lookup += e.LookupList.Lookup
+    for record in e.FeatureList.FeatureRecord:
+        record.Feature.LookupListIndex = [i + lookup_offset for i in record.Feature.LookupListIndex]
+        t.FeatureList.FeatureRecord.append(record)
+    scripts = {record.ScriptTag: record for record in t.ScriptList.ScriptRecord}
+    for record in e.ScriptList.ScriptRecord:
+        added = [i + feature_offset for i in record.Script.DefaultLangSys.FeatureIndex]
+        if record.ScriptTag in scripts:
+            mine = scripts[record.ScriptTag].Script
+            for langsys in [mine.DefaultLangSys] + [r.LangSys for r in mine.LangSysRecord]:
+                if langsys is not None:
+                    langsys.FeatureIndex = list(langsys.FeatureIndex) + added
+        else:
+            record.Script.DefaultLangSys.FeatureIndex = added
+            t.ScriptList.ScriptRecord.append(record)
+    # feature を名前の順に並べ直し、LangSys の番号を付け替える
+    order = sorted(range(len(t.FeatureList.FeatureRecord)), key=lambda i: (t.FeatureList.FeatureRecord[i].FeatureTag, i))
+    new_index = {old: new for new, old in enumerate(order)}
+    t.FeatureList.FeatureRecord = [t.FeatureList.FeatureRecord[i] for i in order]
+    t.ScriptList.ScriptRecord.sort(key=lambda r: r.ScriptTag)
+    for record in t.ScriptList.ScriptRecord:
+        for langsys in [record.Script.DefaultLangSys] + [r.LangSys for r in record.Script.LangSysRecord]:
+            if langsys is None:
+                continue
+            langsys.FeatureIndex = sorted(new_index[i] for i in langsys.FeatureIndex)
+            if langsys.ReqFeatureIndex != 0xFFFF:
+                langsys.ReqFeatureIndex = new_index[langsys.ReqFeatureIndex]
+
+
+def attach_vertical(font, layout):
+    """vertical_layout の GSUB (vert・vrt2) と BASE を font に入れる。font に GSUB (英字の組の ccmp) があれば、そこに混ぜる"""
+    _, substitutions, base = layout
+    lines = ["languagesystem DFLT dflt;"] + [f"languagesystem {script} dflt;" for script in SCRIPTS]
+    for tag, mapping in substitutions.items():
+        if mapping:
+            lines += [f"feature {tag} {{"] + [f"    sub {a} by {b};" for a, b in mapping.items()] + [f"}} {tag};"]
+    if "GSUB" in font:
+        scratch = TTFont()
+        scratch.setGlyphOrder(font.getGlyphOrder())
+        addOpenTypeFeaturesFromString(scratch, "\n".join(lines), tables=["GSUB"])
+        merge_gsub(font["GSUB"], scratch["GSUB"])
+    else:
+        addOpenTypeFeaturesFromString(font, "\n".join(lines), tables=["GSUB"])
+    font["BASE"] = base
 
 
 def family_name(caps: str) -> str:
     return FAMILY if caps == "flat-miter" else f"{FAMILY} {caps.title().replace('-', ' ')}"
 
 
-def assemble(codes, values, advances, style: str, family: str, out: Path, overlaps=False, y_range=None, kerning=None, attach=True):
+def assemble(codes, values, advances, style: str, family: str, out: Path, overlaps=False, kerning=None, attach=True, layout=None, shifts=None):
     """ペンの操作の並びと送り幅から、TrueType のフォントを書く。overlaps: 可変フォントの型 (閉じる点を落とさず、点の並びを保つ)。
-    y_range: 字形の高さの範囲 (usWinAscent・usWinDescent に使う。型どうしでそろえるときに渡す)。kerning: kerning_source の結果
-    (字の並びを決め、attach なら GPOS・GDEF も入れる。可変フォントの型は、並びだけそろえて、入れるのは組み立てたあと)"""
+    kerning: latin_layout_source の結果 (字の並びを決め、GPOS・GDEF をアンカーを shifts だけ動かして入れ、attach なら GSUB も入れる)。
+    layout: vertical_layout の結果 (vhea・vmtx を作り、attach なら GSUB・BASE も入れる)。可変フォントの型は attach を偽にし、GSUB・BASE は
+    組み立てたあとに入れる"""
     weight_class = WEIGHTS[style][0]
     names = {c: glyph_name(c) for c in codes}
     order = glyph_order(codes, kerning)
@@ -445,7 +611,7 @@ def assemble(codes, values, advances, style: str, family: str, out: Path, overla
         glyf[name] = pen.glyph()
     fb = FontBuilder(UPM, isTTF=True)
     fb.setupGlyphOrder(order)
-    fb.setupCharacterMap({c: names[c] for c in codes})
+    fb.setupCharacterMap({c: names[c] for c in codes if isinstance(c, int)})
     fb.setupGlyf(glyf)
     glyf_table = fb.font["glyf"]
     metrics = {}
@@ -455,6 +621,14 @@ def assemble(codes, values, advances, style: str, family: str, out: Path, overla
         metrics[name] = (advances[name], getattr(g, "xMin", 0))
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT, lineGap=0)
+    if layout is not None:
+        # 縦の送りと、上の余白 (原点の高さ - 字形の上の端)。TrueType では、原点の高さ = 字形の上の端 + 上の余白。輪郭のない字は 0 + 原点の高さ
+        vertical_metrics = {}
+        for name in order:
+            advance, origin = layout[0].get(name, (UPM, VERT_ORIGIN))
+            vertical_metrics[name] = (advance, origin - getattr(glyf_table[name], "yMax", 0))
+        fb.setupVerticalMetrics(vertical_metrics)
+        fb.setupVerticalHeader(ascent=VHEA_ASCENT, descent=VHEA_DESCENT, lineGap=0)
     fb.setupNameTable({
         "copyright": COPYRIGHT,
         "familyName": family,
@@ -468,50 +642,49 @@ def assemble(codes, values, advances, style: str, family: str, out: Path, overla
         "typographicFamily": family,
         "typographicSubfamily": style,
     })
-    if y_range is None:
-        y_range = (min(getattr(glyf_table[n], "yMin", 0) for n in order), max(getattr(glyf_table[n], "yMax", 0) for n in order))
-    selection = (1 << 7) | ((1 << 5) if style == "Bold" else (1 << 6) if style == "Regular" else 0)
+    selection = (1 << 5) if style == "Bold" else (1 << 6) if style == "Regular" else 0  # USE_TYPO_METRICS (1 << 7) は付けない
     fb.setupOS2(
         version=4, usWeightClass=weight_class, fsSelection=selection, achVendID="NONE",
-        sTypoAscender=ASCENT, sTypoDescender=DESCENT, sTypoLineGap=0,
-        usWinAscent=max(ASCENT, y_range[1]), usWinDescent=max(-DESCENT, -y_range[0]),
+        sTypoAscender=TYPO_ASCENT, sTypoDescender=TYPO_DESCENT, sTypoLineGap=0,
+        usWinAscent=ASCENT, usWinDescent=-DESCENT,
         sxHeight=536, sCapHeight=714,  # Noto Sans の x の高さと大文字の高さ
     )
     fb.font["OS/2"].recalcUnicodeRanges(fb.font)
     fb.setupPost()
     fb.font["head"].macStyle = 1 if style == "Bold" else 0
-    if kerning is not None and attach:
-        attach_kerning(fb.font, kerning)
+    if kerning is not None:
+        attach_latin_gpos(fb.font, kerning, shifts or {})
+        if attach:
+            attach_latin_gsub(fb.font, kerning)
+    if layout is not None and attach:
+        attach_vertical(fb.font, layout)
     fb.save(out)
     return out
 
 
-def build(glyphs, style: str, caps: str, out: Path, pool, noto=None, kerning=None):
+def build(glyphs, style: str, caps: str, out: Path, pool, noto=None, kerning=None, layout=None):
     """固定の太さのフォント 1 つ (重なりを除く)。noto: Noto の字形のまま入れる字 (コードポイント → (送り幅, ペンの操作の並び))"""
     noto = noto or {}
     width = WEIGHTS[style][1]
-    codes = sorted(set(glyphs) | set(noto))
+    codes = ordered(set(glyphs) | set(noto))
     lines = [c for c in codes if c not in noto]
     extras = {c: extra_advance(width, glyphs[c][2]) for c in lines}
     tasks = [(NOTDEF, width, caps, 0)] + [(glyphs[c][1], width, caps, extras[c] // 2) for c in lines]
     results = pool.map(recorded, tasks, chunksize=64)
     values = {".notdef": results[0], **{glyph_name(c): v for c, v in zip(lines, results[1:])}, **{glyph_name(c): noto[c][1] for c in noto}}
     advances = {".notdef": 600, **{glyph_name(c): glyphs[c][0] + extras[c] for c in lines}, **{glyph_name(c): noto[c][0] for c in noto}}
-    return assemble(codes, values, advances, style, family_name(caps), out, kerning=kerning)
+    shifts = {glyph_name(c): extras[c] // 2 for c in lines if extras[c]}
+    return assemble(codes, values, advances, style, family_name(caps), out, kerning=kerning, layout=layout, shifts=shifts)
 
 
-def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=None):
+def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=None, layout=None):
     """可変フォント (軸 wght。WEIGHTS の 3 つを型にし、DEFAULT_STYLE が既定)。notos: スタイルごとの Noto の字形 (重なりを残したもの)"""
     styles = list(WEIGHTS)
-    codes = sorted(set(glyphs) | set(notos[0]))
+    codes = ordered(set(glyphs) | set(notos[0]))
     lines = [c for c in codes if c not in notos[0]]
     placements = lambda proportional: [(WEIGHTS[s][1] / 2, extra_advance(WEIGHTS[s][1], proportional) // 2) for s in styles]  # noqa: E731
     tasks = [(NOTDEF, placements(False))] + [(glyphs[c][1], placements(glyphs[c][2])) for c in lines]
     results = pool.map(master_recorded, tasks, chunksize=64)
-    # 字形の高さの範囲は、型どうしでそろえる (usWinAscent・usWinDescent が太さで変わらないように)
-    ys = [p[1] for result in results for ops in result for _, operands in ops for p in operands if p is not None]
-    ys += [p[1] for noto in notos for _, ops in noto.values() for _, operands in ops for p in operands if p is not None]
-    y_range = (min(ys), max(ys))
     masters_dir.mkdir(parents=True, exist_ok=True)
     document = DesignSpaceDocument()
     document.addAxisDescriptor(name="Weight", tag="wght", minimum=min(w for w, _ in WEIGHTS.values()),
@@ -521,8 +694,9 @@ def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=No
         values = {".notdef": results[0][i], **{glyph_name(c): r[i] for c, r in zip(lines, results[1:])}, **{glyph_name(c): noto[c][1] for c in noto}}
         advances = {".notdef": 600, **{glyph_name(c): glyphs[c][0] + extra_advance(WEIGHTS[style][1], glyphs[c][2]) for c in lines},
                     **{glyph_name(c): noto[c][0] for c in noto}}
-        path = assemble(codes, values, advances, style, FAMILY, masters_dir / f"{out.stem.split('[')[0]}-{style}.ttf", overlaps=True, y_range=y_range,
-                        kerning=kerning, attach=False)
+        shifts = {glyph_name(c): extra_advance(WEIGHTS[style][1], glyphs[c][2]) // 2 for c in lines if glyphs[c][2]}
+        path = assemble(codes, values, advances, style, FAMILY, masters_dir / f"{out.stem.split('[')[0]}-{style}.ttf", overlaps=True,
+                        kerning=kerning, attach=False, layout=layout, shifts=shifts)
         document.addSourceDescriptor(path=str(path), location={"Weight": WEIGHTS[style][0]}, styleName=style, familyName=FAMILY)
         document.addInstanceDescriptor(familyName=FAMILY, styleName=style, location={"Weight": WEIGHTS[style][0]})
     font, _, _ = varLib.build(document)
@@ -536,7 +710,9 @@ def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=No
         {"value": WEIGHTS[s][0], "name": s, **({"flags": 0x2} if s == DEFAULT_STYLE else {})} for s in styles]}])
     font["name"].setName(FAMILY.replace(" ", ""), 25, 3, 1, 0x409)  # 可変フォントの PostScript 名の頭
     if kerning is not None:
-        attach_kerning(font, kerning)  # 太さで変わらないので、型には入れず、組み立てたあとに入れる
+        attach_latin_gsub(font, kerning)  # GPOS・GDEF は型ごとに入れて varLib が混ぜた (アンカーが太さで動く)。GSUB は太さで変わらない
+    if layout is not None:
+        attach_vertical(font, layout)  # 同じく (縦の送りと原点は型ごとの vmtx から、varLib が gvar の点と VVAR にする)
     font.save(out)
     return out
 
@@ -554,7 +730,8 @@ def main():
     parser.add_argument("--noto-latin", help="Noto Sans の可変フォント (fonts/NotoSans-VF.ttf)。英字の組の塗りの記号に")
     parser.add_argument("--noto-latin-list", default=str(Path(__file__).parent / NOTO_LISTS[1]))
     parser.add_argument("--variable", action="store_true", help="可変フォント <名前>[wght].ttf も作る (flat-miter だけ)")
-    parser.add_argument("--kern", help="カーニングを引き継ぐ英字の元のフォント (fonts/NotoSans-Thin.ttf)")
+    parser.add_argument("--latin-layout", help="kern・mark・mkmk・ccmp を引き継ぐ英字の元のフォント (fonts/NotoSans-Thin.ttf)")
+    parser.add_argument("--vertical", help="縦書きの vmtx・GSUB・BASE を引き継ぐ日本語の元のフォント (fonts/NotoSansJP-Thin.otf)")
     args = parser.parse_args()
     base = Path(args.base)
     glyphs, latin_codes = {}, set()
@@ -575,6 +752,8 @@ def main():
             codes = listed(list_path)
             if wanted is not None:
                 codes = [c for c in codes if c in wanted]
+            # その字の縦の字形 (cmap にない字形) も、Noto の縦の字形のまま
+            codes += [k for k in glyphs if isinstance(k, str) and source_of(k) in set(codes)]
             sources.append((name, TTFont(path), codes, stems))
     noto_codes = [c for _, _, codes, _ in sources for c in codes]
     weights = [{style: noto_weight(font, WEIGHTS[style][1], stems) for style in WEIGHTS} for _, font, _, stems in sources]
@@ -586,24 +765,30 @@ def main():
         return merged
 
     kerning, kern_note = None, ""
-    if args.kern:
-        # 英字の組から入れた字 (Noto の字形のまま入れる字は除く) だけを、カーニングの相手にする
+    if args.latin_layout:
+        # 英字の組から入れた字 (Noto の字形のまま入れる字は除く) だけを、カーニング・記号の位置合わせの相手にする
         kern_codes = sorted(c for c in latin_codes if c in glyphs and c not in set(noto_codes))
-        kerning = kerning_source(args.kern, kern_codes)
-        kern_note = f", kerning for {len(kern_codes)} characters"
+        kerning = latin_layout_source(args.latin_layout, kern_codes)
+        kern_note = f", {'/'.join(LATIN_FEATURES)} for {len(kern_codes)} characters"
+    layout, layout_note = None, ""
+    if args.vertical:
+        keys = set(glyphs) | set(noto_codes)
+        layout = vertical_layout(TTFont(args.vertical), keys, latin_codes)
+        layout_note = ", vertical " + "/".join(f"{tag} {len(m)}" for tag, m in layout[1].items())
+        layout_note += f" ({len([k for k in keys if isinstance(k, str)])} vertical glyphs)"
     with Pool() as pool:
         for style in args.weights.split(","):
             noto = notos_for(style)
             note = "".join(f", {len([c for c in codes if c in noto])} from {name} at weight {weight[style]}"
                            for (name, _, codes, _), weight in zip(sources, weights))
-            note += kern_note
-            out = build(glyphs, style, args.caps, base / f"{args.name}-{style}.ttf", pool, noto, kerning)
-            print(f"wrote {out} ({len(set(glyphs) | set(noto))} characters, stroke {WEIGHTS[style][1]}, caps {args.caps}{note}, {out.stat().st_size // 1024} KB)", flush=True)
+            note += kern_note + layout_note
+            out = build(glyphs, style, args.caps, base / f"{args.name}-{style}.ttf", pool, noto, kerning, layout)
+            print(f"wrote {out} ({len(set(glyphs) | set(noto))} glyphs, stroke {WEIGHTS[style][1]}, caps {args.caps}{note}, {out.stat().st_size // 1024} KB)", flush=True)
         if args.variable:
             if args.caps != "flat-miter":
                 raise SystemExit("--variable needs --caps flat-miter")
             notos = [notos_for(style, overlaps=True) for style in WEIGHTS]
-            out = build_variable(glyphs, base / f"{args.name}[wght].ttf", base / "masters", pool, notos, kerning)
+            out = build_variable(glyphs, base / f"{args.name}[wght].ttf", base / "masters", pool, notos, kerning, layout)
             print(f"wrote {out} (wght {min(w for w, _ in WEIGHTS.values())}-{max(w for w, _ in WEIGHTS.values())}, masters {', '.join(WEIGHTS)}, {out.stat().st_size // 1024} KB)", flush=True)
 
 

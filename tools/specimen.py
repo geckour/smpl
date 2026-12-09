@@ -4,10 +4,14 @@
 #   kanji: JIS 第 1 水準の漢字 2,965 字を、標準の太さで並べる → kanji-1.png
 #   overview: 3 つの太さで、英字・かな・文と Noto の字形のまま入れた字 → overview.png
 #   variable: 可変フォントの太さを段階で並べる → variable.png
-#   latin: 英字 (ラテン・ギリシャ・キリル。Noto Sans から): カーニングのあり・なし・3 つの太さの文・英字の組の全部の字 → latin.png・latin-chars.png
+#   latin: 英字 (ラテン・ギリシャ・キリル。Noto Sans から): カーニングのあり・なし・記号の位置合わせのあり・なし・3 つの太さの文・
+#          英字の組の全部の字 → latin.png・latin-chars.png
 #          (前のフォントを渡すと、前と今を並べる見本も描く → latin-before.png)
-# 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin [可変フォント|前のフォント]
+#   vertical: 縦組み (FreeType と raqm。縦の字形に置き換わる vert は自動): 元の Noto Sans JP Thin と 3 つの太さ → vertical.png
+#             (行の中心に細い線。フォントのファイル名を渡すと、そのフォントの Regular の名前の代わりに使う)
+# 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical [可変フォント|前のフォント]
 import sys
+import unicodedata
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -149,6 +153,10 @@ def variable():
     print(f"wrote {base / 'variable.png'} {image.size}")
 
 
+# 合成済みの字のない「字 + 結合文字」と、NFD に分解したベトナム語・ロシア語 (強勢記号)・ギリシャ文字
+MARK_TEXT = "x\u0301 q\u0303 ŋ\u0301 ɛ\u0300 v\u0302\u0301 " + unicodedata.normalize("NFD", "Tiếng Việt · Ру́сский · Ἀθῆναι")
+
+
 def latin():
     """英字: カーニングのあり・なし (Regular)・3 つの太さの文 → latin.png。英字の組の全部の字 → latin-chars.png。
     前のフォントを渡すと、ラテン 1 などの字を前と今で並べる → latin-before.png (前は Noto Sans JP から作った字)"""
@@ -161,7 +169,7 @@ def latin():
     ]
     size = 44
     regular = str(base / "PlaboLineDraft-Regular.ttf")
-    height = PAD + 2 * (30 + 72) + 30 + 3 * (30 + len(texts) * int(size * 1.6)) + PAD
+    height = PAD + 4 * (30 + 72) + 30 + 3 * (30 + len(texts) * int(size * 1.6)) + PAD
     image = Image.new("RGB", (W, height), BG)
     draw = ImageDraw.Draw(image)
     y = PAD
@@ -169,6 +177,12 @@ def latin():
         draw.text((PAD, y), label, font=label_font, fill=LABEL)
         y += 30
         draw.text((PAD, y), kern_text, font=ImageFont.truetype(regular, 56), fill=FG, features=features)
+        y += 72
+    # 記号の位置合わせ (mark・mkmk・ccmp): 合成済みの字のない並びと、分解した (NFD の) 文
+    for label, features in (("記号の位置合わせなし (Regular)", ["-mark", "-mkmk", "-ccmp"]), ("記号の位置合わせあり (Regular)", None)):
+        draw.text((PAD, y), label, font=label_font, fill=LABEL)
+        y += 30
+        draw.text((PAD, y), MARK_TEXT, font=ImageFont.truetype(regular, 56), fill=FG, features=features)
         y += 72
     y += 30
     for style in ("Light", "Regular", "Bold"):
@@ -216,4 +230,37 @@ def latin():
         print(f"wrote {base / 'latin-before.png'} {compare_image.size}")
 
 
-{"compare": compare, "kanji": kanji, "overview": overview, "variable": variable, "latin": latin}[mode]()
+VERTICAL_TEXT = [
+    "「縦書きの見本です。」と、彼は言った。",
+    "ちょっとチェックしてみよう――ラーメン〜",
+    "ぁぃぅぇぉっゃゅょゎゕゖ　ァィゥェォッャュョヮヵヶ",
+    "（）「」『』【】〔〕〈〉《》｛｝［］〝〟",
+    "、。，．：；…‥ー〜＝｜￣＿",
+    "㌀㌔㍻㍿🈀　ゝゞヽヾ〆　〱〲",
+    "英字 ABC abc 123 Ωж",
+]
+
+
+def vertical():
+    """縦組みの見本: 元の Noto Sans JP Thin (参照) と 3 つの太さを、右から左へ行を並べる → vertical.png"""
+    size, pitch, PAD = 40, 64, 30
+    fonts = [("Noto Sans JP Thin (元)", "fonts/NotoSansJP-Thin.otf")] + [
+        (style, str(base / (sys.argv[3].replace("Regular", style) if len(sys.argv) > 3 else f"PlaboLineDraft-{style}.ttf")))
+        for style in ("Light", "Regular", "Bold")]
+    panel = len(VERTICAL_TEXT) * pitch + 40
+    height = PAD + 40 + max(len(t) for t in VERTICAL_TEXT) * size + 60 + PAD
+    image = Image.new("RGB", (PAD + len(fonts) * panel + PAD, height), BG)
+    draw = ImageDraw.Draw(image)
+    for i, (label, path) in enumerate(fonts):
+        font = ImageFont.truetype(path, size)
+        left = PAD + i * panel
+        draw.text((left, PAD), label, font=label_font, fill=LABEL)
+        for j, text in enumerate(VERTICAL_TEXT):
+            x = left + panel - 40 - j * pitch - pitch // 2  # 右の行から
+            draw.line([(x, PAD + 40), (x, height - PAD)], fill=(50, 60, 90), width=1)
+            draw.text((x, PAD + 50), text, font=font, fill=FG, direction="ttb", anchor="mt")
+    image.save(base / "vertical.png")
+    print(f"wrote {base / 'vertical.png'} {image.size}")
+
+
+{"compare": compare, "kanji": kanji, "overview": overview, "variable": variable, "latin": latin, "vertical": vertical}[mode]()
