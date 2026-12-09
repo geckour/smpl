@@ -1,0 +1,126 @@
+# 字数の少ないアルファベット (12-10 から。あなたの「2: a, b, c の順に進めたいです」の c と、「どちらもおすすめの形で進めてください」=
+# 5 つのファミリーすべてに共通の組として入れる・元のフォントの GSUB・GPOS を全部引き継ぐ):
+# ヘブライ・アルメニア・ジョージア・チェロキー・エチオピア文字を Noto Sans <文字> Thin (fonts/NotoSans<文字>-Thin.ttf) から作る。
+#   - 字 (charsets.py が alpha-<文字>-chars.txt に書く): 元のフォントの cmap の字のうち、ASCII・制御・書式の字 (Cc・Cf・Cs) と、英字の組と
+#     ファミリーの組 (jp・kr・hangul・sc・tc・hk) にある字を除いたもの。2 つのフォントにある字 (アルメニアの句点 ։) は NAMES の前のものから。
+#     書式の字 (ZWJ など) は英字の組と同じく入れない (ヘブライの ZWJ を挟む合字 3 つは、そのため届かず入らない。12-10 の私の判断)
+#   - cmap にない字形 (charsets.py が alpha-<文字>-forms-glyphs.txt に書く): 字から GSUB の置き換えでたどって届く字形 (チェロキーの別の形・
+#     エチオピアの数字のつながる形・アルメニアの合字)。このフォントでの名前は「文字のタグ.元の名前」(cher.uni13A0.alt など)
+#   - 英字の組と重なる結合文字 (◌́ など。英字の組の字形で入る): 元のフォントの字形が位置のずれだけ違うものは、その文字の記号の位置合わせ
+#     (GPOS) も引き継ぎ、記号のアンカーをずれの分だけ動かして、元のフォントと同じ所に付ける (shared_marks)。形が違うものは引き継がない
+from pathlib import Path
+
+import unicodedata
+from fontTools import subset
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.ttLib import TTFont
+
+NAMES = ("Hebrew", "Armenian", "Georgian", "Cherokee", "Ethiopic")  # この順に、前のフォントの字が勝つ
+SKIPPED = ("Cc", "Cf", "Cs")
+SAME_SIZE = 1  # 重なる結合文字の外枠の大きさの差がこれ以下なら、位置のずれだけとみなす (単位。1 em = 1000)
+
+
+def font_path(fonts, name) -> Path:
+    return Path(fonts) / f"NotoSans{name}-Thin.ttf"
+
+
+def script_tag(font: TTFont) -> str:
+    """元のフォントの文字のタグ (hebr など。GSUB・GPOS の DFLT 以外の script)"""
+    for tag in ("GSUB", "GPOS"):
+        if tag in font:
+            for record in font[tag].table.ScriptList.ScriptRecord:
+                if record.ScriptTag != "DFLT":
+                    return record.ScriptTag
+    raise SystemExit(f"no script in {font.reader.file.name}")
+
+
+def chars(fonts, taken) -> dict:
+    """{文字の名前: [コードポイント]}。taken: 英字の組とファミリーの組の字 (除く)"""
+    taken, result = set(taken), {}
+    for name in NAMES:
+        cmap = TTFont(font_path(fonts, name), lazy=True).getBestCmap()
+        result[name] = [c for c in sorted(cmap) if not 0x20 <= c <= 0x7E and unicodedata.category(chr(c)) not in SKIPPED and c not in taken]
+        taken |= set(result[name])
+    return result
+
+
+def _bounds(font: TTFont, glyph: str):
+    pen = BoundsPen(font.getGlyphSet())
+    font.getGlyphSet()[glyph].draw(pen)
+    return pen.bounds
+
+
+def shared_marks(font: TTFont, reference: TTFont, codes) -> dict:
+    """{コードポイント: (x, y のずれ)}: codes (英字の組にある字) のうち、元のフォントにある結合文字で、英字の元のフォント (reference) の字形と
+    位置のずれだけが違うもの。ずれ = 英字の字形 - 元の字形 (外枠の左下)"""
+    cmap, ref_cmap = font.getBestCmap(), reference.getBestCmap()
+    result = {}
+    for code in sorted(codes):
+        if code not in cmap or code not in ref_cmap or not unicodedata.category(chr(code)).startswith("M"):
+            continue
+        mine, ref = _bounds(font, cmap[code]), _bounds(reference, ref_cmap[code])
+        if mine is None or ref is None:
+            if mine is None and ref is None:
+                result[code] = (0, 0)
+            continue
+        if all(abs((ref[i + 2] - ref[i]) - (mine[i + 2] - mine[i])) <= SAME_SIZE for i in (0, 1)):
+            result[code] = (ref[0] - mine[0], ref[1] - mine[1])
+    return result
+
+
+def layout_subset(path, codes, glyphs=(), closure=False) -> TTFont:
+    """元のフォントを codes の字と glyphs の字形と、全部の feature (と GDEF) に絞ったもの。部品の字を引き込まないように、絞る前に輪郭を
+    外す。closure: 置き換えで届く字形も足す (forms で、届く字形を探すとき)"""
+    font = TTFont(path)
+    for tag in ("glyf", "loca"):
+        if tag in font:
+            del font[tag]
+    options = subset.Options()
+    options.layout_features = ["*"]
+    options.layout_closure = closure
+    options.name_IDs = []
+    options.notdef_outline = False
+    options.glyph_names = True
+    options.bidi_closure = False
+    subsetter = subset.Subsetter(options)
+    subsetter.populate(unicodes=codes, glyphs=list(glyphs))
+    subsetter.subset(font)
+    return font
+
+
+def _sources(font: TTFont) -> dict:
+    """{置き換えの結果の字形: 元の字形} (GSUB の 1 対 1・1 対多・別の形・合字 (最初の部分) から)"""
+    result = {}
+    for lookup in font["GSUB"].table.LookupList.Lookup if "GSUB" in font else []:
+        for sub in lookup.SubTable:
+            sub = getattr(sub, "ExtSubTable", sub)
+            if hasattr(sub, "mapping"):
+                pairs = [(o, i) for i, o in sub.mapping.items()]
+            elif hasattr(sub, "alternates"):
+                pairs = [(o, i) for i, outs in sub.alternates.items() for o in outs]
+            elif hasattr(sub, "ligatures"):
+                pairs = [(lig.LigGlyph, first) for first, ligs in sub.ligatures.items() for lig in ligs]
+            else:
+                continue
+            for out, source in pairs:
+                result.setdefault(out, source)
+    return result
+
+
+def forms(path, codes) -> dict:
+    """{元の名前: (元のフォントの字形の番号, 代わりのコードポイント)}: codes の字から置き換えで届く、cmap にない字形。代わりのコードポイントは、
+    置き換えをさかのぼって着く字 (FontGlyphs.kt が字ごとの許容を引くのに使う)"""
+    original = TTFont(path)
+    order, code_of = original.getGlyphOrder(), {g: c for c, g in sorted(original.getBestCmap().items(), reverse=True)}
+    closed = layout_subset(path, codes, closure=True)
+    back = _sources(original)
+    result = {}
+    for glyph in closed.getGlyphOrder():
+        if glyph == ".notdef" or glyph in code_of:
+            continue
+        seen, current = set(), glyph
+        while current not in code_of and current in back and current not in seen:
+            seen.add(current)
+            current = back[current]
+        result[glyph] = (order.index(glyph), code_of.get(current, 0x25CC))
+    return result

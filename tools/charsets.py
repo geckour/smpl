@@ -17,6 +17,9 @@
 #   <ファミリー>vert-glyphs.txt = 縦書きで置き換える、cmap にない縦の字形 (vertical.py)。1 行に「字形の番号 タブ 名前 タブ 元のコードポイント (16 進)」。
 #           元の字が、そのファミリーの字から作る字 (英字の組に入らない字) のものだけ。横の字形とほぼ同じ縦の字形 (ずれが vertical.SAME_SHAPE
 #           より小さい。ふつうのかななど) は入れない (縦組みでも横の字形のまま。12-09 のあなたの「a」)
+#   alpha-<文字>-chars.txt・alpha-<文字>-forms-glyphs.txt = 字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・
+#           エチオピア。5 つのファミリーに共通の組 alphabets。12-10 から) の字と、置き換えで届く cmap にない字形 (形は <ファミリー>vert-glyphs.txt と
+#           同じ。名前は「文字のタグ.元の名前」)。選び方は alphabets.py
 import sys
 import unicodedata
 from pathlib import Path
@@ -24,6 +27,7 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 
 sys.path.insert(0, str(Path(__file__).parent))
+import alphabets  # noqa: E402
 import vertical  # noqa: E402
 
 out = Path(sys.argv[1])
@@ -60,6 +64,7 @@ def family_chars(font_cmap):
 (out / "latin-chars.txt").write_text("".join(latin), encoding="utf-8")
 (out / "kana-chars.txt").write_text("".join(kana), encoding="utf-8")
 report = [f"latin {len(latin)}", f"kana {len(kana)}"]
+family_codes = set()  # ファミリーの組の字 (字数の少ないアルファベットの組から除く)
 for region in FAMILIES:
     font = jp_font if region == "JP" else TTFont(fonts / f"NotoSans{region}-Thin.otf", lazy=True)
     font_cmap = font.getBestCmap()
@@ -70,10 +75,22 @@ for region in FAMILIES:
     for name, group in groups.items():
         (out / f"{name}-chars.txt").write_text("".join(group), encoding="utf-8")
         report.append(f"{name} {len(group)}")
+        family_codes |= {ord(c) for c in group}
     order = font.getGlyphOrder()
     vert = {name: (gid, code) for name, (gid, code) in vertical.unencoded(font, {ord(c) for c in chars} - latin_codes).items()
             if vertical.displacement(font, font_cmap[code], order[gid]) >= vertical.SAME_SHAPE}
     (out / f"{region.lower()}vert-glyphs.txt").write_text(
         "".join(f"{gid}\t{name}\t{code:04X}\n" for name, (gid, code) in sorted(vert.items(), key=lambda v: v[1][1])), encoding="utf-8")
     report.append(f"{region.lower()}vert {len(vert)}")
+latin_font = TTFont(fonts / "NotoSans-Thin.ttf")
+for name, codes in alphabets.chars(fonts, latin_codes | family_codes).items():
+    path = alphabets.font_path(fonts, name)
+    font = TTFont(path)
+    tag = alphabets.script_tag(font)
+    shared = alphabets.shared_marks(font, latin_font, latin_codes)
+    found = alphabets.forms(path, codes + list(shared))
+    (out / f"alpha-{name.lower()}-chars.txt").write_text("".join(chr(c) for c in codes), encoding="utf-8")
+    (out / f"alpha-{name.lower()}-forms-glyphs.txt").write_text(
+        "".join(f"{gid}\t{tag}.{glyph}\t{code:04X}\n" for glyph, (gid, code) in found.items()), encoding="utf-8")
+    report.append(f"{tag} {len(codes)} + {len(found)} forms")
 print(", ".join(report))

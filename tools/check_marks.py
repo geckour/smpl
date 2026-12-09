@@ -18,15 +18,25 @@ FEATURES = ("mark", "mkmk")
 LIMIT = 1  # 単位 (1 em = 1000)。可変フォントを切り出すときの丸め
 
 
+SCRIPTS = ("latn", "grek", "cyrl")  # 英字の文が使う script。12-10 から、ほかの文字 (cher など) の mkmk にも英字の組の結合文字の組があり、
+# そちらは元のフォントに合わせてアンカーを動かしてある (alphabets.shared_marks) ので、この 3 つの feature だけを見る
+
+
 def offsets(font):
-    """{(feature, 土台のコードポイント, 記号のコードポイント): (土台のアンカー - 記号のアンカー の x, y)}"""
+    """{(feature, 土台のコードポイント, 記号のコードポイント): (土台のアンカー - 記号のアンカー の x, y)}。SCRIPTS の LangSys が指す feature だけ"""
     code_of = {}
     for code, glyph in sorted(font.getBestCmap().items(), reverse=True):
         code_of[glyph] = code
     table = font["GPOS"].table
+    used = set()
+    for script in table.ScriptList.ScriptRecord:
+        if script.ScriptTag in SCRIPTS:
+            for langsys in [script.Script.DefaultLangSys] + [r.LangSys for r in script.Script.LangSysRecord]:
+                if langsys is not None:
+                    used |= set(langsys.FeatureIndex)
     result = {}
-    for record in table.FeatureList.FeatureRecord:
-        if record.FeatureTag not in FEATURES:
+    for index, record in enumerate(table.FeatureList.FeatureRecord):
+        if record.FeatureTag not in FEATURES or index not in used:
             continue
         for index in record.Feature.LookupListIndex:
             for sub in table.LookupList.Lookup[index].SubTable:

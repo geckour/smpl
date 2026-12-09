@@ -9,10 +9,12 @@
 #          (前のフォントを渡すと、前と今を並べる見本も描く → latin-before.png)
 #   vertical: 縦組み (FreeType と raqm。縦の字形に置き換わる vert は自動): 元の Noto Sans JP Thin と 3 つの太さ → vertical.png
 #             (行の中心に細い線。フォントのファイル名を渡すと、そのフォントの Regular の名前の代わりに使う)
-# 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical [可変フォント|前のフォント] [--family=JP]
+#   alphabets: 字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・エチオピア。12-10 から): 元の Thin と 3 つの太さの
+#             字母と語 → alphabets.png・全部の字を元の字形に重ねたもの → alphabets-chars.png
+# 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical|alphabets [可変フォント|前のフォント] [--family=JP]
 #   --family: 地域ごとのファミリー (JP・KR・SC・TC・HK。既定は JP。12-09 から Noto と同じ分け方)。overview・variable・vertical は、その
 #             ファミリーのフォント (PlaboLineDraft<地域>-*.ttf) と文で描き、JP 以外は出力の名前の末尾に -<地域> を付ける (overview-sc.png など)。
-#             kanji・latin・compare は JP のファミリーで描く
+#             kanji・latin・compare・alphabets は JP のファミリーで描く
 import sys
 import unicodedata
 from pathlib import Path
@@ -285,4 +287,74 @@ def vertical():
     print(f"wrote {base / f'vertical{SUFFIX}.png'} {image.size}")
 
 
-{"compare": compare, "kanji": kanji, "overview": overview, "variable": variable, "latin": latin, "vertical": vertical}[mode]()
+# 字数の少ないアルファベットの見本の文 (文字の名前, 見出し, [(文, feature)])。語は私が選んだもの (ヘブライのパングラムと創世記の冒頭
+# (ニクード付き)・国や言語の名前とあいさつなど)。ss01 はチェロキーの別の形、エチオピアの数字は続けるとつながる形 (calt) になる
+ALPHABET_TEXT = [
+    ("Hebrew", "ヘブライ", [("דג סקרן שט בים מאוכזב ולפתע מצא חברה", None), ("בְּרֵאשִׁית בָּרָא אֱלֹהִים", None)]),
+    ("Armenian", "アルメニア", [("ԱԲԳԴԵԶԷԸԹԺԻԼԽԾԿՀՁՂՃՄՅՆՇՈՉՊՋՌՍՎՏՐՑՒՓՔՕՖ", None),
+                                ("աբգդեզէըթժիլխծկհձղճմյնշոչպջռսվտրցւփքօֆ Հայաստան Բարև դու", None)]),
+    ("Georgian", "ジョージア", [("აბგდევზთიკლმნოპჟრსტუფქღყშჩცძწჭხჯჰ", None), ("საქართველო გამარჯობა ᲡᲐᲥᲐᲠᲗᲕᲔᲚᲝ ႠႡႢႣ", None)]),
+    ("Cherokee", "チェロキー", [("ᎠᎡᎢᎣᎤᎥᎦᎧᎨᎩᎪᎫᎬᎭᎮᎯᎰᎱᎲᎳᎴᎵᎶᎷᎸᎹᎺᎻᎼᎽᎾᎿᏀᏁᏂᏃᏄᏅ", None),
+                                ("ᎠᎡᎢᎣᎤᎥᎦᎧᎨᎩᎪᎫᎬᎭᎮᎯᎰᎱᎲᎳᎴᎵᎶᎷᎸᎹᎺᎻᎼᎽᎾᎿᏀᏁᏂᏃᏄᏅ", "ss01"),
+                                ("ᏣᎳᎩ ᎣᏏᏲ ꭰꭱꭲꭳꭴꭵꭶꭷꭸꭹ Ꭰ́ Ꭱ̣ Ꭲ̄", None)]),
+    ("Ethiopic", "エチオピア", [("ሀሁሂሃሄህሆ ለሉሊላሌልሎ መሙሚማሜምሞ በቡቢባቤብቦ", None),
+                                ("ሰላም ኢትዮጵያ አማርኛ። ፩ ፲፪ ፻፳፫ ፼", None)]),
+]
+
+
+def alphabets():
+    """字数の少ないアルファベット (12-10 から): 文字ごとに、元の Noto Sans <文字> Thin と 3 つの太さで字母と語を並べる → alphabets.png。
+    全部の字を、元の字形 (青) に Light (白) を重ねて並べる → alphabets-chars.png (JP のファミリーで)"""
+    from PIL import ImageChops
+    fonts_dir = Path(__file__).parent.parent / "fonts"
+    size, W = 34, 1800
+    rows = sum(len(texts) for _, _, texts in ALPHABET_TEXT) * 4
+    image = Image.new("RGB", (W, 30 + len(ALPHABET_TEXT) * 50 + rows * 48), BG)
+    draw = ImageDraw.Draw(image)
+    y = 20
+    for name, heading, texts in ALPHABET_TEXT:
+        draw.text((20, y), f"{heading} ({name})", font=label_font, fill=FG)
+        y += 36
+        fonts = [(f"Noto Sans {name} Thin (元)", fonts_dir / f"NotoSans{name}-Thin.ttf", LABEL)] + [
+            (style, base / f"{JP_STEM}-{style}.ttf", FG) for style in ("Light", "Regular", "Bold")]
+        for text, feature in texts:
+            for label, path, color in fonts:
+                font = ImageFont.truetype(str(path), size)
+                draw.text((40, y + 10), label + (f" ({feature})" if feature else ""), font=label_font, fill=LABEL)
+                features = [feature] if feature else None
+                if name == "Hebrew":  # 右から左
+                    draw.text((W - 40, y + size), text, font=font, fill=color, anchor="rs", direction="rtl", features=features)
+                else:
+                    draw.text((380, y + size), text, font=font, fill=color, anchor="ls", features=features)
+                y += 48
+        y += 14
+    image.crop((0, 0, W, y)).save(base / "alphabets.png")
+    print(f"wrote {base / 'alphabets.png'}")
+    cell, columns, glyph = 56, 31, 44
+    blocks = [(name, heading, [c for c in (base / f"alpha-{name.lower()}-chars.txt").read_text(encoding="utf-8")])
+              for name, heading, _ in ALPHABET_TEXT]
+    grid = Image.new("RGB", (40 + columns * cell, 20 + sum(34 + -(-len(c) // columns) * cell + 10 for _, _, c in blocks)), BG)
+    draw = ImageDraw.Draw(grid)
+    light = ImageFont.truetype(str(base / f"{JP_STEM}-Light.ttf"), glyph)
+    y = 14
+    for name, heading, chars in blocks:
+        draw.text((20, y), f"{heading} ({name}) {len(chars)} 字。青 = 元の Noto Sans {name} Thin・白 = Light", font=label_font, fill=FG)
+        y += 34
+        ref = ImageFont.truetype(str(fonts_dir / f"NotoSans{name}-Thin.ttf"), glyph)
+        for i, ch in enumerate(chars):
+            layers = []
+            for font in (ref, light):
+                layer = Image.new("L", (cell, cell), 0)
+                ImageDraw.Draw(layer).text((cell // 2, int(cell * 0.72)), ch, font=font, fill=255, anchor="ms")
+                layers.append(layer)
+            a, b = layers
+            tile = Image.merge("RGB", (ImageChops.multiply(a, Image.new("L", a.size, 70)), ImageChops.multiply(a, Image.new("L", a.size, 110)), a))
+            tile.paste((255, 255, 255), mask=b)
+            grid.paste(tile, (20 + (i % columns) * cell, y + (i // columns) * cell))
+        y += -(-len(chars) // columns) * cell + 10
+    grid.save(base / "alphabets-chars.png")
+    print(f"wrote {base / 'alphabets-chars.png'} {grid.size}")
+
+
+{"compare": compare, "kanji": kanji, "overview": overview, "variable": variable, "latin": latin, "vertical": vertical,
+ "alphabets": alphabets}[mode]()

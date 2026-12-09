@@ -2,6 +2,7 @@
 
 折れ線 (ローポリ) のフォントの試作。Noto Sans Thin と Noto Sans JP・KR・SC・TC・HK Thin の字形を塗って細線化し、中心線を折れ線に単純化して、一定の太さの線として組み立てる。
 Noto と同じく、地域ごとに 5 つのファミリーに分ける: JP (日本語)・KR (韓国語)・SC (簡体字)・TC (台湾の繁体字)・HK (香港の繁体字)。どのファミリーも、英字 (ラテン・ギリシャ・キリル文字) は Noto Sans から、ほかの字はその地域の Noto Sans の字形 (同じ漢字でも地域ごとに形が違う) から作る。
+字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・エチオピア文字) は、5 つのファミリーに共通で、Noto Sans Hebrew・Armenian・Georgian・Cherokee・Ethiopic から作る。元のフォントの GSUB・GPOS (記号の位置合わせ・カーニング・チェロキーの別の形・エチオピアの数字のつながる形など) は全部引き継ぐ。
 ハングルは、小さく平たい丸 (ㅗ ㅜ に挟まれた ㅇ など) が三角形やひし形につぶれないよう、単純化で面積が大きく減った輪だけを細かく引き直す。
 中心線では表せない塗りの字 (● ■ ★ など) は、Noto の可変フォントの字形を線の太さに合うウェイトで入れる。
 縦書きは、ファミリーごとに元の Noto Sans から引き継ぐ: 縦組み用の字形 (右上に寄せた小書きのかな・回した ー 〜 など) も同じ作り方で線にし、vert・vrt2 の置き換え・縦の送りと原点 (vhea・vmtx)・BASE を元のとおりに入れる。
@@ -11,10 +12,12 @@ Noto と同じく、地域ごとに 5 つのファミリーに分ける: JP (日
 
 ```bash
 bash tools/glyphs.sh   # 中心線を build/ に書き出す (13 分ほど)
-bash tools/all.sh      # ファミリーごとに 3 つの太さ (Light・Regular・Bold) と可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く (40 分ほど。bash tools/all.sh SC のようにファミリーを選べる)
+bash tools/all.sh      # ファミリーごとに 3 つの太さ (Light・Regular・Bold) と可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く (50 分ほど。bash tools/all.sh SC のようにファミリーを選べる)
 ```
 
-- 要るもの: `kotlinc` と `kotlin` (Java は Android Studio の JBR)・Python 3 と fontTools・skia-pathops・pyclipper・Pillow・numpy・opentype-sanitizer。Python は既定で `~/.venvs/plabo` のものを使い、`PYTHON=<python のパス>` で変えられる
+- 字数の少ないアルファベットの GSUB・GPOS は、`tools/check_layout.py` が同じ文を元のフォントと HarfBuzz (`hb-shape`) で組んで比べる (`all.sh` から呼ぶ)
+
+- 要るもの: `kotlinc` と `kotlin` (Java は Android Studio の JBR)・Python 3 と fontTools・skia-pathops・pyclipper・Pillow (libraqm 付き)・numpy・opentype-sanitizer・HarfBuzz の `hb-shape`。Python は既定で `~/.venvs/plabo` のものを使い、`PYTHON=<python のパス>` で変えられる
 - 塗りの字の一覧 (`tools/noto-glyphs-<地域>.txt`) は `tools/filled.py` で書き直す (`all.sh` からは呼ばない。ファミリーの字が変わったときに走らせる): `tools/filled.py build fonts/NotoSansJP-Thin.otf`・`tools/filled.py build fonts/NotoSansKR-Thin.otf kr,hangul tools/noto-glyphs-kr.txt`・`tools/filled.py build fonts/NotoSansSC-Thin.otf sc tools/noto-glyphs-sc.txt` (TC・HK も同じ)
 - 道具ごとの説明は、各ファイルの頭にある
 
@@ -34,12 +37,17 @@ bash tools/all.sh      # ファミリーごとに 3 つの太さ (Light・Regula
 | `NotoSansSC-Thin.otf` | Noto Sans SC Thin 2.004 | `notofonts/noto-cjk` の `Sans/SubsetOTF/SC/` | SC のファミリーの中心線・縦書き |
 | `NotoSansTC-Thin.otf` | Noto Sans TC Thin 2.004 | `notofonts/noto-cjk` の `Sans/SubsetOTF/TC/` | TC のファミリーの中心線・縦書き |
 | `NotoSansHK-Thin.otf` | Noto Sans HK Thin 2.004 | `notofonts/noto-cjk` の `Sans/SubsetOTF/HK/` | HK のファミリーの中心線・縦書き |
+| `NotoSansHebrew-Thin.ttf` | Noto Sans Hebrew Thin 3.001 | `notofonts/notofonts.github.io` の `fonts/NotoSansHebrew/unhinted/ttf/` | 字数の少ないアルファベットの組の中心線・GSUB と GPOS |
+| `NotoSansArmenian-Thin.ttf` | Noto Sans Armenian Thin 2.008 | 同じく `fonts/NotoSansArmenian/unhinted/ttf/` | 同じ |
+| `NotoSansGeorgian-Thin.ttf` | Noto Sans Georgian Thin 2.005 | 同じく `fonts/NotoSansGeorgian/unhinted/ttf/` | 同じ |
+| `NotoSansCherokee-Thin.ttf` | Noto Sans Cherokee Thin 2.001 | 同じく `fonts/NotoSansCherokee/unhinted/ttf/` | 同じ |
+| `NotoSansEthiopic-Thin.ttf` | Noto Sans Ethiopic Thin 2.102 | 同じく `fonts/NotoSansEthiopic/unhinted/ttf/` | 同じ |
 | `NotoSansJP-VF.ttf` | Noto Sans JP 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosansjp/NotoSansJP[wght].ttf` | 塗りの字 (JP のファミリー) |
 | `NotoSansKR-VF.ttf`・`NotoSansSC-VF.ttf`・`NotoSansTC-VF.ttf`・`NotoSansHK-VF.ttf` | Noto Sans KR・SC・TC・HK 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosans{kr,sc,tc,hk}/NotoSans{KR,SC,TC,HK}[wght].ttf` | 塗りの字 (KR・SC・TC・HK のファミリー) |
 | `NotoSans-VF.ttf` | Noto Sans 2.015 (可変。wght・wdth) | `google/fonts` の `ofl/notosans/NotoSans[wdth,wght].ttf` | 塗りの字 (英字の組) |
 
 ## ライセンス
 
-- 元のフォントは SIL Open Font License 1.1 (ライセンス文は `fonts/` の `*-OFL.txt` と `NotoSansCJK-LICENSE.txt`)。Noto Sans JP・KR・SC・TC・HK の著作権表示は 'Source' を予約フォント名にしている (5 つの表示は同じ)
-- 作ったフォントも元のフォントから作ったものなので OFL 1.1 に従う。著作権の欄には元の 2 つの表示を入れている
+- 元のフォントは SIL Open Font License 1.1 (ライセンス文は `fonts/` の `*-OFL.txt` と `NotoSansCJK-LICENSE.txt`)。Noto Sans JP・KR・SC・TC・HK の著作権表示は 'Source' を予約フォント名にしている (5 つの表示は同じ)。Noto Sans Hebrew・Armenian・Georgian・Cherokee・Ethiopic のライセンス文は `google/fonts` の `ofl/notosans<文字>/OFL.txt` で、頭の著作権の行は、使っている Thin の表示 (name の 0 番) に合わせた (Hebrew だけ 2022 → 2024)
+- 作ったフォントも元のフォントから作ったものなので OFL 1.1 に従う。著作権の欄には元のフォントの表示 (Noto Sans・字数の少ないアルファベットの 5 つ・Adobe) を入れている
 - 道具のコードのライセンスは決めていない
