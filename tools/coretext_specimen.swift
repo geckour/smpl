@@ -1,7 +1,7 @@
 // 線の文字の可変フォントを、Mac の文字描画 (Core Text) で、wght を変えて描く (重なったままの輪郭が、Mac で継ぎ目なく塗られるかを見る)
 // 小さい字 (12・16・24 点) と大きい字を、暗い背景に白で描く → <出力>.png
 // 使い方: swiftc -O tools/coretext_specimen.swift -o build/coretext-specimen &&
-//         build/coretext-specimen 'build/PlaboLineDraft[wght].ttf' build/variable-coretext.png
+//         build/coretext-specimen 'build/PlaboLineDraftJP[wght].ttf' build/variable-coretext.png
 import CoreGraphics
 import CoreText
 import Foundation

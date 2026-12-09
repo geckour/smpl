@@ -2,9 +2,10 @@
 # 描いたものを比べ、食い違う点の多い字を挙げる (重なりを除く処理で、部品が打ち消し合ったり、欠けたりしていないか)。
 # 字形は、FreeType を通さず、フォントの輪郭 (直線だけの多角形) を直接塗る (FreeType はヒンティングで横線を画素に寄せ、ずれて見えるため)。
 # 線端が丸でないとき (flat・flat-miter) は、線の頂点のまわり (尖った角が届く、半径 = 太さ + 2 点) を比べず、線の本体だけを比べる
-# (端の形とつなぎ目は、見本で目で見る)。Noto の字形のまま入れた字 (noto-glyphs.txt・noto-latin-glyphs.txt) と、その縦の字形は外す。
-# 縦書きの字形 (vert.txt。cmap にない) も、字の名前で見る
-# 使い方: ~/.venvs/plabo/bin/python -I tools/verify_font.py build PlaboLineDraft-Regular.ttf 60 [round|flat|flat-miter]
+# (端の形とつなぎ目は、見本で目で見る)。Noto の字形のまま入れた字 (noto-glyphs-<地域>.txt・noto-latin-glyphs.txt) と、その縦の字形は外す。
+# 縦書きの字形 (<地域>vert.txt。cmap にない) も、字の名前で見る
+# 使い方: ~/.venvs/plabo/bin/python -I tools/verify_font.py build PlaboLineDraftJP-Regular.ttf 60 [round|flat|flat-miter]
+#   [--sets=latin,sc,scvert] [--noto-list=tools/noto-glyphs-sc.txt]: ファミリーの組 (組み立ての --sets と同じ順) と塗りの字の一覧 (既定は日本語のもの)
 import sys
 from multiprocessing import Pool
 from pathlib import Path
@@ -87,13 +88,14 @@ def check(item):
 
 
 def main():
-    base, font_name, width = Path(sys.argv[1]), sys.argv[2], float(sys.argv[3])
-    caps = sys.argv[4] if len(sys.argv) > 4 else "flat-miter"
+    argv, sets, noto_list = bf.check_options(sys.argv[1:])
+    base, font_name, width = Path(argv[0]), argv[1], float(argv[2])
+    caps = argv[3] if len(argv) > 3 else "flat-miter"
     glyphs = {}
-    for name in ("vert", "jp", "kr", "latin"):
+    for name in sets:
         if (base / f"{name}.txt").exists():
             glyphs.update(bf.read_set(base, name))
-    noto = bf.filled_codes()  # Noto の字形のまま入れた字 (noto-glyphs.txt と noto-latin-glyphs.txt)
+    noto = bf.filled_codes(noto_list)  # Noto の字形のまま入れた字 (noto-glyphs-jp.txt (または --noto-list) と noto-latin-glyphs.txt)
     glyphs = {c: g for c, g in glyphs.items() if bf.source_of(c) not in noto}
     with Pool(initializer=init, initargs=(str(base / font_name), width, caps)) as pool:
         results = pool.map(check, glyphs.items(), chunksize=128)

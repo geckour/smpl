@@ -1,32 +1,52 @@
 #!/bin/bash
-# 全部の字で 3 つの太さと可変フォントを組み立て (線端は平ら・角は尖らせる・塗りの字は Noto の字形)、字ごとに検査し、見本を描く。出力は build/
+# 地域ごとのファミリー (JP・KR・SC・TC・HK) で 3 つの太さと可変フォントを組み立て (線端は平ら・角は尖らせる・塗りの字は Noto の字形)、
+# 字ごとに検査し、見本を描く。出力は build/
 # (中心線は tools/glyphs.sh で、塗りの字の一覧は tools/filled.py で、先に書いておく)
-# 使い方: リポジトリのどこからでも bash tools/all.sh (Python は PYTHON で変えられる。既定は ~/.venvs/plabo の Python)
+# 使い方: リポジトリのどこからでも bash tools/all.sh [ファミリー …] (既定は 5 つとも。Python は PYTHON で変えられる。既定は ~/.venvs/plabo の Python)
 set -eo pipefail
 cd "$(dirname "$0")/.."
 F=tools; N=fonts; B=build; P="${PYTHON:-$HOME/.venvs/plabo/bin/python} -I"
-# 韓国語の組 (kr) は 12-09 から。BASE は、Noto Sans JP のものにハングル (hang) を足した Noto Sans KR のものから
-$P $F/build_font.py $B --sets latin,jp,kr,vert --noto $N/NotoSansJP-VF.ttf --noto-latin $N/NotoSans-VF.ttf --latin-layout $N/NotoSans-Thin.ttf \
-  --vertical $N/NotoSansJP-Thin.otf --base-table $N/NotoSansKR-Thin.otf --variable
-$P $F/verify_font.py $B PlaboLineDraft-Light.ttf 30
-$P $F/verify_font.py $B PlaboLineDraft-Regular.ttf 60
-$P $F/verify_font.py $B PlaboLineDraft-Bold.ttf 100
-# 可変フォント: 間の太さの点が型どおりか (点ごとのずれ)、と、間の太さを切り出して重なりを除いたものの検査
-$P $F/check_variable.py $B "PlaboLineDraft[wght].ttf" 350 550
-$P $F/instance_font.py "$B/PlaboLineDraft[wght].ttf" 350 $B/Instance-350.ttf
-$P $F/instance_font.py "$B/PlaboLineDraft[wght].ttf" 550 $B/Instance-550.ttf
-$P $F/verify_font.py $B Instance-350.ttf 45
-$P $F/verify_font.py $B Instance-550.ttf 80
-# 英字の記号の位置合わせ (mark・mkmk のアンカーが、字のずらし分だけ動いているか)
-$P $F/check_marks.py $B PlaboLineDraft-Light.ttf PlaboLineDraft-Regular.ttf PlaboLineDraft-Bold.ttf Instance-350.ttf Instance-550.ttf
-# ブラウザがウェブフォントを読み込むときの検査 (OTS): TTF・WOFF・WOFF2 で通るか・通したあとも意味が同じか
-$P $F/check_ots.py $B "PlaboLineDraft[wght].ttf" PlaboLineDraft-Light.ttf PlaboLineDraft-Regular.ttf PlaboLineDraft-Bold.ttf
-# 線端の比べ (tools/compare-chars.txt の字)
-for caps in round flat flat-miter; do
-  $P $F/build_font.py $B --sets latin,jp --only $F/compare-chars.txt --caps $caps --name Caps-$caps --weights Bold
+# ファミリーの組 (12-09 から Noto と同じ分け方。あなたの「1: c」「Noto の分け方を踏襲したいです」)。同じ字は前の組が勝つ
+sets_of() {
+  case $1 in
+    JP) echo latin,jp,jpvert ;;
+    KR) echo latin,hangul,kr,krvert ;;
+    *) r=$(echo $1 | tr A-Z a-z); echo latin,$r,${r}vert ;;
+  esac
+}
+family() {
+  R=$1; r=$(echo $R | tr A-Z a-z); SETS=$(sets_of $R); S=PlaboLineDraft$R; L=$F/noto-glyphs-$r.txt
+  C="--sets=$SETS --noto-list=$L"
+  # 縦書き (vhea・vmtx・vert・vrt2・BASE) は、そのファミリーの元のフォントから
+  $P $F/build_font.py $B --sets $SETS --name $S --family "Plabo Line Draft $R" --noto $N/NotoSans$R-VF.ttf --noto-list $L \
+    --noto-latin $N/NotoSans-VF.ttf --latin-layout $N/NotoSans-Thin.ttf --vertical $N/NotoSans$R-Thin.otf --variable
+  $P $F/verify_font.py $B $S-Light.ttf 30 $C
+  $P $F/verify_font.py $B $S-Regular.ttf 60 $C
+  $P $F/verify_font.py $B $S-Bold.ttf 100 $C
+  # 可変フォント: 間の太さの点が型どおりか (点ごとのずれ)、と、間の太さを切り出して重なりを除いたものの検査
+  $P $F/check_variable.py $B "$S[wght].ttf" 350 550 $C
+  $P $F/instance_font.py "$B/$S[wght].ttf" 350 $B/Instance$R-350.ttf
+  $P $F/instance_font.py "$B/$S[wght].ttf" 550 $B/Instance$R-550.ttf
+  $P $F/verify_font.py $B Instance$R-350.ttf 45 $C
+  $P $F/verify_font.py $B Instance$R-550.ttf 80 $C
+  # 英字の記号の位置合わせ (mark・mkmk のアンカーが、字のずらし分だけ動いているか)
+  $P $F/check_marks.py $B $S-Light.ttf $S-Regular.ttf $S-Bold.ttf Instance$R-350.ttf Instance$R-550.ttf
+  # ブラウザがウェブフォントを読み込むときの検査 (OTS): TTF・WOFF・WOFF2 で通るか・通したあとも意味が同じか
+  $P $F/check_ots.py $B "$S[wght].ttf" $S-Light.ttf $S-Regular.ttf $S-Bold.ttf
+  for mode in overview variable vertical; do
+    $P $F/specimen.py $B $mode --family=$R
+  done
+}
+for R in ${@:-JP KR SC TC HK}; do
+  echo "=== $R $(date '+%H:%M')"
+  family $R
 done
-$P $F/specimen.py $B overview
-$P $F/specimen.py $B kanji
-$P $F/specimen.py $B variable
-$P $F/specimen.py $B latin
-$P $F/specimen.py $B vertical
+# 線端の比べ (tools/compare-chars.txt の字。JP の組で)・JIS 第 1 水準の漢字と英字の見本 (JP のファミリーで)
+if [ $# -eq 0 ] || [[ " $* " == *" JP "* ]]; then
+  for caps in round flat flat-miter; do
+    $P $F/build_font.py $B --sets latin,jp --only $F/compare-chars.txt --caps $caps --name Caps-$caps --weights Bold
+  done
+  $P $F/specimen.py $B kanji
+  $P $F/specimen.py $B latin
+fi
+echo "=== done $(date '+%H:%M')"

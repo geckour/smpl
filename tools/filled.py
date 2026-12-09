@@ -1,8 +1,10 @@
 # 中心線では表せない塗りの字 (塗りの記号・白抜きの英字や数字・太い罫線など) を選び、Noto の字形のまま入れる字の一覧を書く。
 # 元の Noto Sans JP Thin の字形を 1 em = 200 点で塗り、1 点ずつ削って (3×3 の最小値) 消えるまでの回数 (いちばん太い所の太さの半分の目安) を
 # 数える。Thin の線は 1 em の 2.6% ほど (5 点。2〜3 回で消える) なので、DEPTH 回以上かかる字を塗りの字とする。結合文字は外す。
-# 出力: build/depth.tsv (全部の字の回数)・tools/noto-glyphs.txt (選んだ字。手で足し引きしてよい)
-# 使い方: ~/.venvs/plabo/bin/python -I tools/filled.py build fonts/NotoSansJP-Thin.otf
+# 出力: build/depth.tsv (全部の字の回数。jp 以外の組は depth-<組>.tsv)・tools/noto-glyphs-jp.txt (選んだ字。手で足し引きしてよい)
+# 使い方: ~/.venvs/plabo/bin/python -I tools/filled.py build fonts/NotoSansJP-Thin.otf [<組の名前> <一覧の出力先>]
+#   組の名前 (既定 jp。コンマで並べられる) は、字を読む build/<組>.txt。地域ごとのファミリー (12-09 のあなたの「1: c」「Noto の分け方を
+#   踏襲したいです」) は、tools/filled.py build fonts/NotoSansSC-Thin.otf sc tools/noto-glyphs-sc.txt のように地域ごとに書く (KR は kr,hangul)
 import collections
 import sys
 import unicodedata
@@ -37,10 +39,13 @@ def depth(code):
 
 def main():
     base, font_path = Path(sys.argv[1]), sys.argv[2]
-    codes = [int(line.split("\t")[0], 16) for line in (base / "jp.txt").read_text(encoding="utf-8").splitlines()]
+    groups = (sys.argv[3] if len(sys.argv) > 3 else "jp").split(",")
+    group = "-".join(groups)
+    out = Path(sys.argv[4]) if len(sys.argv) > 4 else Path(__file__).parent / "noto-glyphs-jp.txt"
+    codes = [int(line.split("\t")[0], 16) for name in groups for line in (base / f"{name}.txt").read_text(encoding="utf-8").splitlines()]
     with Pool(initializer=init, initargs=(font_path,)) as pool:
         result = dict(pool.map(depth, codes, chunksize=64))
-    with (base / "depth.tsv").open("w", encoding="utf-8") as f:
+    with (base / ("depth.tsv" if group == "jp" else f"depth-{group}.tsv")).open("w", encoding="utf-8") as f:
         for code, steps in sorted(result.items()):
             f.write(f"U+{code:04X}\t{chr(code)}\t{steps}\n")
     histogram = collections.Counter(min(v, 20) for v in result.values())
@@ -49,7 +54,6 @@ def main():
         chosen = [chr(c) for c, v in sorted(result.items()) if low <= v <= high]
         print(f"{low}-{high}: {len(chosen)} {''.join(chosen[:200])}")
     chosen = [c for c, v in sorted(result.items()) if v >= DEPTH and unicodedata.category(chr(c)) not in ("Mn", "Me") and chr(c) not in KEEP_LINES]
-    out = Path(__file__).parent / "noto-glyphs.txt"
     out.write_text(
         "# Noto の字形のまま入れる字 (中心線では表せない塗りの字)。filled.py が書く (削って消えるまでの回数が "
         f"{DEPTH} 以上。KEEP_LINES の字は除く)。1 行 1 字\n" + "".join(f"{chr(c)}\n" for c in chosen),

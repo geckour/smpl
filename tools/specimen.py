@@ -9,7 +9,10 @@
 #          (前のフォントを渡すと、前と今を並べる見本も描く → latin-before.png)
 #   vertical: 縦組み (FreeType と raqm。縦の字形に置き換わる vert は自動): 元の Noto Sans JP Thin と 3 つの太さ → vertical.png
 #             (行の中心に細い線。フォントのファイル名を渡すと、そのフォントの Regular の名前の代わりに使う)
-# 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical [可変フォント|前のフォント]
+# 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical [可変フォント|前のフォント] [--family=JP]
+#   --family: 地域ごとのファミリー (JP・KR・SC・TC・HK。既定は JP。12-09 から Noto と同じ分け方)。overview・variable・vertical は、その
+#             ファミリーのフォント (PlaboLineDraft<地域>-*.ttf) と文で描き、JP 以外は出力の名前の末尾に -<地域> を付ける (overview-sc.png など)。
+#             kanji・latin・compare は JP のファミリーで描く
 import sys
 import unicodedata
 from pathlib import Path
@@ -17,7 +20,22 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 BG, FG, LABEL = (14, 18, 32), (255, 255, 255), (140, 150, 170)
+FAMILY = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--family=")), "JP")
+sys.argv = [a for a in sys.argv if not a.startswith("--family=")]
 base, mode = Path(sys.argv[1]), sys.argv[2]
+STEM = f"PlaboLineDraft{FAMILY}"  # フォントのファイル名の頭
+JP_STEM = "PlaboLineDraftJP"
+SUFFIX = "" if FAMILY == "JP" else f"-{FAMILY.lower()}"  # 出力の名前の末尾
+# ファミリーごとの文 (overview)。英字の行のあとに並べる
+FAMILY_TEXT = {
+    "JP": ["".join(chr(c) for c in range(0x3041, 0x3097)), "".join(chr(c) for c in range(0x30A1, 0x30FB)),
+           "研究所の植物に水をやり、花が咲いたら種を採る。【お知らせ】★新しい鉢が届きました ※数量限定"],
+    "KR": ["다람쥐 헌 쳇바퀴에 타고파 키스의 고유조건은 입술끼리 만나야 하고 특별한 기술은 필요치 않다 값 닭 않 옅 왜 홯 훈민정음",
+           "모든 국민은 인간으로서의 존엄과 가치를 가지며, 행복을 추구할 권리를 가진다。 大韓民國 社會 福祉 神話 道路 進步 尊敬 情報"],
+    "SC": ["这个周末我们去图书馆看书，写一篇关于语言和文化的文章。", "“你好！”他说：“今天天气很好，我们一起去公园吧？” 骨直令门说这过边银钱鸟龙马车"],
+    "TC": ["這個週末我們去圖書館看書，寫一篇關於語言和文化的文章。", "「你好！」他說：「今天天氣很好，我們一起去公園吧？」 骨直令門說這過邊銀錢鳥龍馬車"],
+    "HK": ["今個週末我哋去圖書館睇書，寫一篇關於語言同文化嘅文章。", "「你好！」佢話：「今日天氣好好，我哋一齊去公園啦！」 骨直令門說這過邊銀錢鳥龍馬車"],
+}
 label_font = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc", 18)  # 見出しだけ (日本語を書くため)
 
 
@@ -71,7 +89,7 @@ def kanji():
                 pass
     chars = [c for c in chars if c.strip()]
     size, columns = 40, 60
-    font = ImageFont.truetype(str(base / "PlaboLineDraft-Regular.ttf"), size)
+    font = ImageFont.truetype(str(base / f"{JP_STEM}-Regular.ttf"), size)
     rows = (len(chars) + columns - 1) // columns
     image = Image.new("RGB", (columns * (size + 8) + 40, rows * (size + 14) + 40), BG)
     draw = ImageDraw.Draw(image)
@@ -82,39 +100,35 @@ def kanji():
 
 
 def overview():
-    """3 つの太さで、英字・かな・文 (韓国語も) と、Noto の字形のまま入れた字 (noto-glyphs.txt・noto-latin-glyphs.txt) を並べる → overview.png"""
-    noto = [line[0] for name in ("noto-glyphs.txt", "noto-latin-glyphs.txt")
+    """3 つの太さで、英字・ファミリーの文と、Noto の字形のまま入れた字 (noto-glyphs-<地域>.txt・noto-latin-glyphs.txt) を並べる → overview.png"""
+    noto = [line[0] for name in (f"noto-glyphs-{FAMILY.lower()}.txt", "noto-latin-glyphs.txt")
             for line in (Path(__file__).parent / name).read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
     rows = [
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789",
         "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~",
-        "".join(chr(c) for c in range(0x3041, 0x3097)),
-        "".join(chr(c) for c in range(0x30A1, 0x30FB)),
-        "研究所の植物に水をやり、花が咲いたら種を採る。【お知らせ】★新しい鉢が届きました ※数量限定",
         "Ærøskøbing façade naïve Łódź Việt Nam Ξεσκεπάζω την ψυχοφθόρα Съешь же ещё этих булок",
-        "다람쥐 헌 쳇바퀴에 타고파 키스의 고유조건은 입술끼리 만나야 하고 특별한 기술은 필요치 않다 값 닭 않 옅 왜 홯 훈민정음",
-    ] + ["".join(noto[k:k + 48]) for k in range(0, len(noto), 48)]
+    ] + FAMILY_TEXT[FAMILY] + ["".join(noto[k:k + 48]) for k in range(0, len(noto), 48)]
     size, W, PAD = 32, 2000, 30
     block = PAD + 30 + len(rows) * int(size * 1.55) + PAD
     image = Image.new("RGB", (W, block * 3), BG)
     draw = ImageDraw.Draw(image)
     for i, style in enumerate(["Light", "Regular", "Bold"]):
-        font = ImageFont.truetype(str(base / f"PlaboLineDraft-{style}.ttf"), size)
+        font = ImageFont.truetype(str(base / f"{STEM}-{style}.ttf"), size)
         y = i * block + PAD
         draw.text((PAD, y), style, font=label_font, fill=LABEL)
         y += 30
         for row in rows:
             draw.text((PAD, y), row, font=font, fill=FG)
             y += int(size * 1.55)
-    image.save(base / "overview.png")
-    print(f"wrote {base / 'overview.png'} {image.size}")
+    image.save(base / f"overview{SUFFIX}.png")
+    print(f"wrote {base / f'overview{SUFFIX}.png'} {image.size}")
 
 
 def variable():
-    """可変フォント (PlaboLineDraft[wght].ttf) を、wght を 300 から 700 まで 50 ずつ変えて並べ、型の太さ (300・400・700) は固定のフォントと
+    """可変フォント (PlaboLineDraft<地域>[wght].ttf) を、wght を 300 から 700 まで 50 ずつ変えて並べ、型の太さ (300・400・700) は固定のフォントと
     交互に並べて比べる。Noto の字形のまま入れた字を 3 つの太さで、最後に角とつなぎ目を大きく描く → variable.png
     (FreeType が、重なったままの輪郭を塗る。Mac の描画で見るのは coretext_specimen.swift)"""
-    path = str(sys.argv[3]) if len(sys.argv) > 3 else str(base / "PlaboLineDraft[wght].ttf")
+    path = str(sys.argv[3]) if len(sys.argv) > 3 else str(base / f"{STEM}[wght].ttf")
     text = "Aa Rg & あア 永東京 研究所の植物に水をやる"
     big = "永東京 Wx 必"
     size, big_size, W, PAD = 44, 150, 1500, 30
@@ -132,7 +146,7 @@ def variable():
         draw.text((PAD + 140, y), text, font=font, fill=FG)
         y += size + 26
         if weight in statics:
-            static = ImageFont.truetype(str(base / f"PlaboLineDraft-{statics[weight]}.ttf"), size)
+            static = ImageFont.truetype(str(base / f"{STEM}-{statics[weight]}.ttf"), size)
             draw.text((PAD, y + 12), f"固定 {statics[weight]}", font=label_font, fill=LABEL)
             draw.text((PAD + 140, y), text, font=static, fill=FG)
             y += size + 26
@@ -150,8 +164,8 @@ def variable():
         draw.text((PAD, y + 12), f"wght {weight}", font=label_font, fill=LABEL)
         draw.text((PAD + 140, y), big, font=font, fill=FG)
         y += big_size + 50
-    image.save(base / "variable.png")
-    print(f"wrote {base / 'variable.png'} {image.size}")
+    image.save(base / f"variable{SUFFIX}.png")
+    print(f"wrote {base / f'variable{SUFFIX}.png'} {image.size}")
 
 
 # 合成済みの字のない「字 + 結合文字」と、NFD に分解したベトナム語・ロシア語 (強勢記号)・ギリシャ文字
@@ -169,7 +183,7 @@ def latin():
         "Съешь же ещё этих мягких французских булок, да выпей чаю.",
     ]
     size = 44
-    regular = str(base / "PlaboLineDraft-Regular.ttf")
+    regular = str(base / f"{JP_STEM}-Regular.ttf")
     height = PAD + 4 * (30 + 72) + 30 + 3 * (30 + len(texts) * int(size * 1.6)) + PAD
     image = Image.new("RGB", (W, height), BG)
     draw = ImageDraw.Draw(image)
@@ -187,7 +201,7 @@ def latin():
         y += 72
     y += 30
     for style in ("Light", "Regular", "Bold"):
-        font = ImageFont.truetype(str(base / f"PlaboLineDraft-{style}.ttf"), size)
+        font = ImageFont.truetype(str(base / f"{JP_STEM}-{style}.ttf"), size)
         draw.text((PAD, y), style, font=label_font, fill=LABEL)
         y += 30
         for text in texts:
@@ -240,28 +254,35 @@ VERTICAL_TEXT = [
     "㌀㌔㍻㍿🈀　ゝゞヽヾ〆　〱〲",
     "英字 ABC abc 123 Ωж",
 ]
+FAMILY_VERTICAL = {  # JP 以外のファミリーの縦組みの文
+    "KR": ["「서울」에서 만나요。", "다람쥐 헌 쳇바퀴에 타고파", "大韓民國 社會 福祉 한국어", "（）「」『』【】〈〉《》", "、。，．：；…", "英字 ABC abc 123"],
+    "SC": ["这个周末我们去图书馆看书，", "“你好！”他说：", "写一篇关于语言的文章。", "（括号）《书名》——", "、。，．：；！？…", "英字 ABC abc 123"],
+    "TC": ["這個週末我們去圖書館看書，", "「你好！」他說：", "寫一篇關於語言的文章。", "（括號）《書名》——", "、。，．：；！？…", "英字 ABC abc 123"],
+    "HK": ["今個週末我哋去圖書館睇書，", "「你好！」佢話：", "寫一篇關於語言嘅文章。", "（括號）《書名》——", "、。，．：；！？…", "英字 ABC abc 123"],
+}
 
 
 def vertical():
-    """縦組みの見本: 元の Noto Sans JP Thin (参照) と 3 つの太さを、右から左へ行を並べる → vertical.png"""
+    """縦組みの見本: 元の Noto Sans <地域> Thin (参照) と 3 つの太さを、右から左へ行を並べる → vertical.png"""
     size, pitch, PAD = 40, 64, 30
-    fonts = [("Noto Sans JP Thin (元)", "fonts/NotoSansJP-Thin.otf")] + [
-        (style, str(base / (sys.argv[3].replace("Regular", style) if len(sys.argv) > 3 else f"PlaboLineDraft-{style}.ttf")))
+    lines = VERTICAL_TEXT if FAMILY == "JP" else FAMILY_VERTICAL[FAMILY]
+    fonts = [(f"Noto Sans {FAMILY} Thin (元)", str(Path(__file__).parent.parent / f"fonts/NotoSans{FAMILY}-Thin.otf"))] + [
+        (style, str(base / (sys.argv[3].replace("Regular", style) if len(sys.argv) > 3 else f"{STEM}-{style}.ttf")))
         for style in ("Light", "Regular", "Bold")]
-    panel = len(VERTICAL_TEXT) * pitch + 40
-    height = PAD + 40 + max(len(t) for t in VERTICAL_TEXT) * size + 60 + PAD
+    panel = len(lines) * pitch + 40
+    height = PAD + 40 + max(len(t) for t in lines) * size + 60 + PAD
     image = Image.new("RGB", (PAD + len(fonts) * panel + PAD, height), BG)
     draw = ImageDraw.Draw(image)
     for i, (label, path) in enumerate(fonts):
         font = ImageFont.truetype(path, size)
         left = PAD + i * panel
         draw.text((left, PAD), label, font=label_font, fill=LABEL)
-        for j, text in enumerate(VERTICAL_TEXT):
+        for j, text in enumerate(lines):
             x = left + panel - 40 - j * pitch - pitch // 2  # 右の行から
             draw.line([(x, PAD + 40), (x, height - PAD)], fill=(50, 60, 90), width=1)
             draw.text((x, PAD + 50), text, font=font, fill=FG, direction="ttb", anchor="mt")
-    image.save(base / "vertical.png")
-    print(f"wrote {base / 'vertical.png'} {image.size}")
+    image.save(base / f"vertical{SUFFIX}.png")
+    print(f"wrote {base / f'vertical{SUFFIX}.png'} {image.size}")
 
 
 {"compare": compare, "kanji": kanji, "overview": overview, "variable": variable, "latin": latin, "vertical": vertical}[mode]()

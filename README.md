@@ -1,20 +1,21 @@
 # polyline-font (仮の名前)
 
-折れ線 (ローポリ) のフォントの試作。Noto Sans Thin・Noto Sans JP Thin・Noto Sans KR Thin (ハングル) の字形を塗って細線化し、中心線を折れ線に単純化して、一定の太さの線として組み立てる。
+折れ線 (ローポリ) のフォントの試作。Noto Sans Thin と Noto Sans JP・KR・SC・TC・HK Thin の字形を塗って細線化し、中心線を折れ線に単純化して、一定の太さの線として組み立てる。
+Noto と同じく、地域ごとに 5 つのファミリーに分ける: JP (日本語)・KR (韓国語)・SC (簡体字)・TC (台湾の繁体字)・HK (香港の繁体字)。どのファミリーも、英字 (ラテン・ギリシャ・キリル文字) は Noto Sans から、ほかの字はその地域の Noto Sans の字形 (同じ漢字でも地域ごとに形が違う) から作る。
 ハングルは、小さく平たい丸 (ㅗ ㅜ に挟まれた ㅇ など) が三角形やひし形につぶれないよう、単純化で面積が大きく減った輪だけを細かく引き直す。
 中心線では表せない塗りの字 (● ■ ★ など) は、Noto の可変フォントの字形を線の太さに合うウェイトで入れる。
-縦書きは Noto Sans JP から引き継ぐ: 縦組み用の字形 (右上に寄せた小書きのかな・回した ー 〜 など) も同じ作り方で線にし、vert・vrt2 の置き換え・縦の送りと原点 (vhea・vmtx)・BASE を元のとおりに入れる (BASE は、Noto Sans JP のものにハングルを足した Noto Sans KR のもの)。
-名前は決まっていない。出力のファミリー名とファイル名は仮の「Plabo Line Draft」。
+縦書きは、ファミリーごとに元の Noto Sans から引き継ぐ: 縦組み用の字形 (右上に寄せた小書きのかな・回した ー 〜 など) も同じ作り方で線にし、vert・vrt2 の置き換え・縦の送りと原点 (vhea・vmtx)・BASE を元のとおりに入れる。
+名前は決まっていない。出力のファミリー名は仮の「Plabo Line Draft JP」などで、ファイルは `PlaboLineDraftJP-Regular.ttf`・`PlaboLineDraftJP[wght].ttf` など。
 
 ## 作り方
 
 ```bash
-bash tools/glyphs.sh   # 中心線を build/ に書き出す (4 分ほど)
-bash tools/all.sh      # 3 つの太さ (Light・Regular・Bold) と可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く (10 分ほど)
+bash tools/glyphs.sh   # 中心線を build/ に書き出す (13 分ほど)
+bash tools/all.sh      # ファミリーごとに 3 つの太さ (Light・Regular・Bold) と可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く (40 分ほど。bash tools/all.sh SC のようにファミリーを選べる)
 ```
 
 - 要るもの: `kotlinc` と `kotlin` (Java は Android Studio の JBR)・Python 3 と fontTools・skia-pathops・pyclipper・Pillow・numpy・opentype-sanitizer。Python は既定で `~/.venvs/plabo` のものを使い、`PYTHON=<python のパス>` で変えられる
-- 塗りの字の一覧 (`tools/noto-glyphs.txt`) は `tools/filled.py build fonts/NotoSansJP-Thin.otf` で書き直す (`all.sh` からは呼ばない。日本語の組の字が変わったときに走らせる)
+- 塗りの字の一覧 (`tools/noto-glyphs-<地域>.txt`) は `tools/filled.py` で書き直す (`all.sh` からは呼ばない。ファミリーの字が変わったときに走らせる): `tools/filled.py build fonts/NotoSansJP-Thin.otf`・`tools/filled.py build fonts/NotoSansKR-Thin.otf kr,hangul tools/noto-glyphs-kr.txt`・`tools/filled.py build fonts/NotoSansSC-Thin.otf sc tools/noto-glyphs-sc.txt` (TC・HK も同じ)
 - 道具ごとの説明は、各ファイルの頭にある
 
 ## ファイル
@@ -28,13 +29,17 @@ bash tools/all.sh      # 3 つの太さ (Light・Regular・Bold) と可変フォ
 | ファイル | フォント・バージョン | 入手元 | 使い道 |
 | - | - | - | - |
 | `NotoSans-Thin.ttf` | Noto Sans Thin 2.015 | `notofonts/notofonts.github.io` の `fonts/NotoSans/unhinted/ttf/` | 英字の組の中心線・カーニング |
-| `NotoSansJP-Thin.otf` | Noto Sans JP Thin 2.004 | `notofonts/noto-cjk` の `Sans/SubsetOTF/JP/` | 日本語の組の中心線・縦書き (縦の字形・vert と vrt2・縦の送りと原点) |
-| `NotoSansKR-Thin.otf` | Noto Sans KR Thin 2.004 | `notofonts/noto-cjk` の `Sans/SubsetOTF/KR/` | 韓国語の組 (Noto Sans JP にないハングル) の中心線・BASE (Noto Sans JP のものにハングルを足したもの) |
-| `NotoSansJP-VF.ttf` | Noto Sans JP 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosansjp/NotoSansJP[wght].ttf` | 塗りの字 (日本語の組) |
+| `NotoSansJP-Thin.otf` | Noto Sans JP Thin 2.004 | `notofonts/noto-cjk` の `Sans/SubsetOTF/JP/` | JP のファミリーの中心線・縦書き (縦の字形・vert と vrt2・縦の送りと原点・BASE) |
+| `NotoSansKR-Thin.otf` | Noto Sans KR Thin 2.004 | `notofonts/noto-cjk` の `Sans/SubsetOTF/KR/` | KR のファミリーの中心線・縦書き |
+| `NotoSansSC-Thin.otf` | Noto Sans SC Thin 2.004 | `notofonts/noto-cjk` の `Sans/SubsetOTF/SC/` | SC のファミリーの中心線・縦書き |
+| `NotoSansTC-Thin.otf` | Noto Sans TC Thin 2.004 | `notofonts/noto-cjk` の `Sans/SubsetOTF/TC/` | TC のファミリーの中心線・縦書き |
+| `NotoSansHK-Thin.otf` | Noto Sans HK Thin 2.004 | `notofonts/noto-cjk` の `Sans/SubsetOTF/HK/` | HK のファミリーの中心線・縦書き |
+| `NotoSansJP-VF.ttf` | Noto Sans JP 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosansjp/NotoSansJP[wght].ttf` | 塗りの字 (JP のファミリー) |
+| `NotoSansKR-VF.ttf`・`NotoSansSC-VF.ttf`・`NotoSansTC-VF.ttf`・`NotoSansHK-VF.ttf` | Noto Sans KR・SC・TC・HK 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosans{kr,sc,tc,hk}/NotoSans{KR,SC,TC,HK}[wght].ttf` | 塗りの字 (KR・SC・TC・HK のファミリー) |
 | `NotoSans-VF.ttf` | Noto Sans 2.015 (可変。wght・wdth) | `google/fonts` の `ofl/notosans/NotoSans[wdth,wght].ttf` | 塗りの字 (英字の組) |
 
 ## ライセンス
 
-- 元のフォントは SIL Open Font License 1.1 (ライセンス文は `fonts/` の `*-OFL.txt` と `NotoSansCJK-LICENSE.txt`)。Noto Sans JP・KR の著作権表示は 'Source' を予約フォント名にしている (2 つの表示は同じ)
+- 元のフォントは SIL Open Font License 1.1 (ライセンス文は `fonts/` の `*-OFL.txt` と `NotoSansCJK-LICENSE.txt`)。Noto Sans JP・KR・SC・TC・HK の著作権表示は 'Source' を予約フォント名にしている (5 つの表示は同じ)
 - 作ったフォントも元のフォントから作ったものなので OFL 1.1 に従う。著作権の欄には元の 2 つの表示を入れている
 - 道具のコードのライセンスは決めていない

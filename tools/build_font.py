@@ -1,16 +1,19 @@
 # 線の文字のフォント: glyphs.sh が書き出した中心線を、一定の太さに太らせて輪郭にし、TrueType のフォントにする。
 # 太さを変えて 3 つのウェイトを作る (重なりを除く)。--variable を付けると、同じ 3 つを型にした可変フォント (重なりを残す) も作る。
 # 使い方: ~/.venvs/plabo/bin/python -I tools/build_font.py build [--sets latin,jp] [--caps round|flat|flat-miter]
-#         [--only <字のファイル>] [--name <ファイル名の頭>] [--weights Light,Regular,Bold] [--noto <Noto Sans JP の可変フォント>] [--variable]
-#   --sets: 読むデータ (build/<名前>.txt。read_set)。latin は英字 (送り幅を太さに合わせて広げる)、kr は韓国語のハングル (送り幅 920 を
-#           どの太さでも変えない。12-09 のあなたの「1: a」)、ほかは日本語のフォントから (全角・半角の幅の字は送り幅を変えない)。
-#           同じ字は、前に書いたものが勝つ
+#         [--only <字のファイル>] [--name <ファイル名の頭>] [--family <ファミリー名>] [--weights Light,Regular,Bold] [--noto <Noto Sans JP の可変フォント>] [--variable]
+#   --family: ファミリー名 (既定は FAMILY)。地域ごとのファミリー (12-09 のあなたの「1: c」「Noto の分け方を踏襲したいです」) で
+#           「Plabo Line Draft JP」「… KR」「… SC」「… TC」「… HK」にする (all.sh)
+#   --sets: 読むデータ (build/<名前>.txt。read_set)。latin は英字 (送り幅を太さに合わせて広げる)、hangul はハングル (送り幅 920 を
+#           どの太さでも変えない。12-09 のあなたの「1: a」)、ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントから
+#           (全角・半角の幅の字は送り幅を変えない)。同じ字は、前に書いたものが勝つ。ファミリーごとの組は all.sh
 #   --caps: 線端。flat-miter = 平ら・角は尖らせる (既定。12-08 のあなたの「1: c」)。flat = 平ら・角は丸。round = 丸 (角も丸)。
 #           平らにするのは、ほかの線とつながらない端だけで、ほかの線と端が重なる所 (中心線が交わりで分かれた所) は、flat では円で、
 #           flat-miter では外側の角を尖らせて埋める (junction_templates)
 #   --noto-latin: 同じく、英字の組の塗りの記号 (noto-latin-glyphs.txt) を、Noto Sans の可変フォントから (12-09 から。ウェイトは「l」と「-」で測る)
-#   --noto: 中心線では表せない塗りの字 (tools/noto-glyphs.txt) を、Noto Sans JP の可変フォントから、線の太さに合う
-#           ウェイトの字形のまま入れる (filled.py が一覧を書く)。--noto-list で一覧のファイルを変えられる
+#   --noto: 中心線では表せない塗りの字 (tools/noto-glyphs-jp.txt) を、Noto Sans JP の可変フォントから、線の太さに合う
+#           ウェイトの字形のまま入れる (filled.py が一覧を書く)。--noto-list で一覧のファイルを変えられる (ほかのファミリーは
+#           Noto Sans <地域> の可変フォントと noto-glyphs-<地域>.txt)
 #   --variable: 可変フォント <名前>[wght].ttf も作る (flat-miter だけ。12-08 のあなたの「どちらもおすすめの方向で」)。軸は wght 300〜700 で、
 #           Light (300)・Regular (400、既定)・Bold (700) の 3 つを型にする。型は <出力>/masters/ に書く
 #   --latin-layout: 英字の元のフォント (fonts/NotoSans-Thin.ttf) の GPOS の kern・mark・mkmk と GSUB の ccmp を、英字の組の字の分だけ
@@ -18,11 +21,10 @@
 #           足して字を右にずらすので、kern の値はそのまま、mark・mkmk のアンカーはその字のずらし分だけ右へ動かす (shift_anchors)。
 #           可変フォントでは、GPOS・GDEF を型ごとに (ずらし分の違うアンカーで) 入れ、varLib が太さで動くアンカーにする。
 #           ccmp は縦書きの vert・vrt2 と 1 つの GSUB にまとめる (merge_gsub)
-#   --vertical: 縦書き (12-09 のあなたの「a」)。日本語の元のフォント (fonts/NotoSansJP-Thin.otf) から、縦の送りと原点 (vmtx・VORG) で
+#   --vertical: 縦書き (12-09 のあなたの「a」)。ファミリーの元のフォント (fonts/NotoSans<地域>-Thin.otf) から、縦の送りと原点 (vmtx・VORG) で
 #           vhea・vmtx を、vert・vrt2 (縦組みで縦の字形に置き換える) で GSUB を、BASE (字面の枠と欧文のベースラインの位置) をそのまま作る。
-#           cmap にない縦の字形は、--sets の vert (glyphs.sh が字形の番号で書き出す。名前は uni3041.vert など) から
-#   --base-table: BASE を取る元のフォント (既定は --vertical のフォント)。Noto Sans KR Thin の BASE は、Noto Sans JP Thin のものに
-#           ハングル (hang) の記録を足しただけなので、韓国語の組を入れるときはこちらから (12-09)
+#           cmap にない縦の字形は、--sets の <地域>vert (glyphs.sh が字形の番号で書き出す。名前は uni3041.vert など) から
+#   --base-table: BASE を取る元のフォント (既定は --vertical のフォント。ファミリーごとに元のフォントが違うので、all.sh では使わない)
 #
 # flat-miter の輪郭 (stroke_templates) は、どの点も「中心線の点 + 太さの半分 × 決まった向き」で、太さに比例して動く。なので、
 # 太さの違う型どうしで点の数と並びがそろい、間の太さも型の間を補間してぴったり求まる (可変フォントの型にそのまま使える)。
@@ -83,13 +85,14 @@ NOTDEF = [(True, [(100, 0), (500, 0), (500, 700), (100, 700)])]
 
 
 def read_set(base: Path, name: str):
-    """--sets の組 1 つ (base/<名前>.txt) を、組に合った送り幅の決まりで読む: latin… は英字、kr… は韓国語 (広げない)、ほかは日本語"""
-    return read(base / f"{name}.txt", latin=name.startswith("latin"), fixed=name.startswith("kr"))
+    """--sets の組 1 つ (base/<名前>.txt) を、組に合った送り幅の決まりで読む: latin… は英字、hangul… はハングル (広げない)、
+    ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントの字"""
+    return read(base / f"{name}.txt", latin=name.startswith("latin"), fixed=name.startswith("hangul"))
 
 
 def read(path: Path, latin: bool, fixed: bool = False):
     """コードポイント → (送り幅, [(閉じているか, 点の並び)], 送り幅を太さに合わせて広げるか)。単位はフォントの単位 (UPM)。
-    cmap にない字形 (縦の字形。vert.txt) は、コードポイントの代わりに名前 (str) で。fixed: どの字も広げない (韓国語の組)"""
+    cmap にない字形 (縦の字形。<地域>vert.txt) は、コードポイントの代わりに名前 (str) で。fixed: どの字も広げない (ハングルの組)"""
     glyphs = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         code, data = line.split("\t")
@@ -101,7 +104,7 @@ def read(path: Path, latin: bool, fixed: bool = False):
             points = [tuple(int(v) * SCALE for v in p.split(",")) for p in part.lstrip("@").split(" ")]
             polylines.append((closed, points))
         # 英字と、日本語のフォントの字のうち全角 (1 em) でも半角 (0.5 em) でもない幅の字 (プロポーショナルの欧文など) は、送り幅を広げる。
-        # 幅 0 の字 (結合文字) は広げない (12-09 まで広げていて、前の字との間が空いた)。韓国語の組 (fixed) のハングルは、幅 920 でも広げない
+        # 幅 0 の字 (結合文字) は広げない (12-09 まで広げていて、前の字との間が空いた)。ハングルの組 (fixed) は、幅 920 でも広げない
         # (韓国語の字は太さで送り幅を変えないのが普通で、かな・漢字も広げていない。12-09 のあなたの「1: a」)
         glyphs[code if "." in code else int(code, 16)] = (advance, polylines,
                                                           advance > 0 and not fixed and (latin or advance not in (UPM, UPM // 2)))
@@ -487,7 +490,7 @@ def attach_latin_gsub(font, source: bytes):
         font["GSUB"] = layout["GSUB"]
 
 
-NOTO_LISTS = ("noto-glyphs.txt", "noto-latin-glyphs.txt")  # Noto の字形のまま入れる字の一覧 (日本語の組・英字の組)
+NOTO_LISTS = ("noto-glyphs-jp.txt", "noto-latin-glyphs.txt")  # Noto の字形のまま入れる字の一覧 (日本語のファミリー・英字の組)。ほかのファミリーは noto-glyphs-<地域>.txt
 
 
 def listed(path) -> list:
@@ -495,10 +498,28 @@ def listed(path) -> list:
     return [ord(line[0]) for line in Path(path).read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
 
 
-def filled_codes() -> set:
-    """Noto の字形のまま入れる字 (2 つの一覧の全部)。検査の道具が外すのに使う"""
+def filled_codes(noto_list=None) -> set:
+    """Noto の字形のまま入れる字 (日本語の組の一覧 (noto_list を渡せばそれ) と英字の組の一覧の全部)。検査の道具が外すのに使う"""
     here = Path(__file__).parent
-    return {c for name in NOTO_LISTS if (here / name).exists() for c in listed(here / name)}
+    lists = [Path(noto_list) if noto_list else here / NOTO_LISTS[0], here / NOTO_LISTS[1]]
+    return {c for path in lists if path.exists() for c in listed(path)}
+
+
+CHECK_SETS = ("latin", "jp", "jpvert")  # 検査の道具が既定で読む組 (日本語のファミリー。--sets と同じ順。前の組が勝つ)
+
+
+def check_options(argv):
+    """検査の道具 (verify_font.py・check_variable.py) の引数から、--sets=<組,…> (組み立ての --sets と同じ順) と --noto-list=<塗りの字の一覧>
+    を取り出す (地域ごとのファミリーで、ファミリーの組と一覧を渡すため。12-09)。(残りの引数, 読む順の組 (後の組が勝つ), 一覧)"""
+    sets, noto_list, rest = CHECK_SETS, None, []
+    for arg in argv:
+        if arg.startswith("--sets="):
+            sets = tuple(arg.split("=", 1)[1].split(","))
+        elif arg.startswith("--noto-list="):
+            noto_list = arg.split("=", 1)[1]
+        else:
+            rest.append(arg)
+    return rest, tuple(reversed(sets)), noto_list
 
 
 def glyph_order(codes, kerning=None):
@@ -731,12 +752,14 @@ def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=No
 
 
 def main():
+    global FAMILY
     parser = argparse.ArgumentParser()
     parser.add_argument("base")
     parser.add_argument("--sets", default="latin,jp")
     parser.add_argument("--caps", default="flat-miter", choices=["round", "flat", "flat-miter"])
     parser.add_argument("--only")
     parser.add_argument("--name", default="PlaboLineDraft")
+    parser.add_argument("--family", help=f"ファミリー名 (既定は {FAMILY}。中国語の地域のファミリーは '{FAMILY} SC' など)")
     parser.add_argument("--weights", default="Light,Regular,Bold")
     parser.add_argument("--noto", help="Noto Sans JP の可変フォント (fonts/NotoSansJP-VF.ttf)")
     parser.add_argument("--noto-list", default=str(Path(__file__).parent / NOTO_LISTS[0]))
@@ -747,6 +770,8 @@ def main():
     parser.add_argument("--vertical", help="縦書きの vmtx・GSUB・BASE を引き継ぐ日本語の元のフォント (fonts/NotoSansJP-Thin.otf)")
     parser.add_argument("--base-table", help="BASE を取る元のフォント (既定は --vertical のもの。韓国語の組を入れるときは fonts/NotoSansKR-Thin.otf)")
     args = parser.parse_args()
+    if args.family:
+        FAMILY = args.family  # 読むのは親のプロセスだけ (名前のテーブル・可変フォントの型)。multiprocessing の子は読まない
     base = Path(args.base)
     glyphs, latin_codes = {}, set()
     for name in reversed(args.sets.split(",")):
@@ -758,11 +783,13 @@ def main():
     if args.only:
         wanted = {ord(c) for c in Path(args.only).read_text(encoding="utf-8") if c not in "\r\n"}
         glyphs = {c: g for c, g in glyphs.items() if c in wanted}
-    # Noto の字形のまま入れる字の元: (名前, 可変フォント, コードポイント, ウェイトを測る縦線と横線)。日本語の組は Noto Sans JP、英字の組は Noto Sans
+    # Noto の字形のまま入れる字の元: (名前, 可変フォント, コードポイント, ウェイトを測る縦線と横線)。CJK の組は Noto Sans <地域>、英字の組は Noto Sans。
+    # 名前は報告に書くもので、可変フォントのファミリー名から
     sources = []
-    for name, path, list_path, stems in (("Noto Sans JP", args.noto, args.noto_list, ("丨", "一")),
+    for name, path, list_path, stems in (("Noto Sans CJK", args.noto, args.noto_list, ("丨", "一")),
                                           ("Noto Sans", args.noto_latin, args.noto_latin_list, ("l", "-"))):
         if path:
+            name = TTFont(path, lazy=True)["name"].getDebugName(16) or TTFont(path, lazy=True)["name"].getDebugName(1) or name
             codes = listed(list_path)
             if wanted is not None:
                 codes = [c for c in codes if c in wanted]
