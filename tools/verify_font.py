@@ -90,9 +90,9 @@ def main():
     base, font_name, width = Path(sys.argv[1]), sys.argv[2], float(sys.argv[3])
     caps = sys.argv[4] if len(sys.argv) > 4 else "flat-miter"
     glyphs = {}
-    for name in ("vert", "jp", "latin"):
+    for name in ("vert", "jp", "kr", "latin"):
         if (base / f"{name}.txt").exists():
-            glyphs.update(bf.read(base / f"{name}.txt", latin=name == "latin"))
+            glyphs.update(bf.read_set(base, name))
     noto = bf.filled_codes()  # Noto の字形のまま入れた字 (noto-glyphs.txt と noto-latin-glyphs.txt)
     glyphs = {c: g for c, g in glyphs.items() if bf.source_of(c) not in noto}
     with Pool(initializer=init, initargs=(str(base / font_name), width, caps)) as pool:

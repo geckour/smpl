@@ -5,7 +5,9 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 F=tools; N=fonts; B=build; P="${PYTHON:-$HOME/.venvs/plabo/bin/python} -I"
-$P $F/build_font.py $B --sets latin,jp,vert --noto $N/NotoSansJP-VF.ttf --noto-latin $N/NotoSans-VF.ttf --latin-layout $N/NotoSans-Thin.ttf --vertical $N/NotoSansJP-Thin.otf --variable
+# 韓国語の組 (kr) は 12-09 から。BASE は、Noto Sans JP のものにハングル (hang) を足した Noto Sans KR のものから
+$P $F/build_font.py $B --sets latin,jp,kr,vert --noto $N/NotoSansJP-VF.ttf --noto-latin $N/NotoSans-VF.ttf --latin-layout $N/NotoSans-Thin.ttf \
+  --vertical $N/NotoSansJP-Thin.otf --base-table $N/NotoSansKR-Thin.otf --variable
 $P $F/verify_font.py $B PlaboLineDraft-Light.ttf 30
 $P $F/verify_font.py $B PlaboLineDraft-Regular.ttf 60
 $P $F/verify_font.py $B PlaboLineDraft-Bold.ttf 100

@@ -15,6 +15,8 @@ import kotlin.math.roundToInt
 // skipped; "-" for none), and optionally the tolerance for marks: small
 // lines that share no point with the other lines of the character (a tilde, a breve, a ring, a hook above), which lose their shape
 // at the usual tolerance (a tilde turns into a slanted stroke and reads as an acute).
+// With --rings=<tolerance>, a ring (a closed line) that simplifying leaves with less than RING_KEPT of its area is simplified again
+// at that tolerance (the small flat circles of Hangul, such as the ㅇ under ㅗ, turn into flat triangles and lozenges).
 // Each line of the output: the code point in hex, a tab, then "advance|polyline;polyline;…" in DATA_UNITS per em (a polyline being
 // "x,y x,y …" with a leading @ when it is closed; the origin is the left end of the baseline, y upwards).
 // With --glyphs, the second file lists glyphs by number instead (lines of "<glyph number><tab><name><tab><code point of the
@@ -33,9 +35,11 @@ fun main(args: Array<String>) {
         .map { Triple("%04X".format(it), it, null as Int?) }
     val tolerance = args[2].toFloat()
     val out = File(args[3])
-    // after the four arguments: the overrides file and the mark tolerance, and the flag --rethin anywhere (see where it is used)
+    // after the four arguments: the overrides file and the mark tolerance, and the flags --rethin and --rings=<tolerance> anywhere
+    // (see where they are used)
     val optional = args.drop(4).filter { !it.startsWith("--") }
     val rethin = "--rethin" in args
+    val ringTolerance = args.firstOrNull { it.startsWith("--rings=") }?.substringAfter("=")?.toFloat()
     // lines of the overrides: "<character><tab><tolerance>[<tab>hollow]"; "hollow" hollows out the filled parts (see hollowed)
     val rows = if (optional.isNotEmpty() && optional[0] != "-") File(optional[0]).readLines().filter { it.isNotBlank() && !it.startsWith("#") }
         .map { line -> line.split('\t') } else emptyList()
@@ -45,6 +49,7 @@ fun main(args: Array<String>) {
     val context = FontRenderContext(null, false, true)
     val retried = java.util.concurrent.ConcurrentLinkedQueue<String>()
     val dotted = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    val redrawn = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
     fun encode(item: Triple<String, Int, Int?>): String? {
         val (label, codePoint, glyph) = item
@@ -89,7 +94,18 @@ fun main(args: Array<String>) {
             val own = if (markTolerance != null && !trace.dot && isMark(traces, index)) minOf(limit, markTolerance) else limit
             val kept = when {
                 trace.dot -> trace.points
-                trace.closed -> thinClosed(trace.points, own / 100f * RASTER_EM)
+                trace.closed -> {
+                    val ring = thinClosed(trace.points, own / 100f * RASTER_EM)
+                    // A ring that keeps few points loses much of its area: a lozenge keeps 64 % of an ellipse, a triangle about 40 %,
+                    // most pentagons 70-76 % (the share depends on the number of points, not on how flat the ellipse is). Below
+                    // RING_KEPT, draw it again at the ring tolerance; most pentagons and the rounder rings stay as they are.
+                    val whole = area(trace.points)
+                    if (ringTolerance != null && own > ringTolerance && whole > 0f && area(ring) < RING_KEPT * whole) {
+                        val again = thinClosed(trace.points, ringTolerance / 100f * RASTER_EM)
+                        if (again != ring) redrawn += label
+                        again
+                    } else ring
+                }
                 else -> thin(trace.points, own / 100f * RASTER_EM)
             }
             val points = kept.map { ((it.first + box.x - pad) / RASTER_EM * DATA_UNITS).roundToInt() to (-(it.second + box.y - pad) / RASTER_EM * DATA_UNITS).roundToInt() }
@@ -104,6 +120,7 @@ fun main(args: Array<String>) {
 
     val started = System.currentTimeMillis()
     if (markTolerance != null) println("marks (lines under $MARK_SIZE em that touch no other line) at $markTolerance%")
+    if (ringTolerance != null) println("rings that simplifying leaves with less than $RING_KEPT of their area at $ringTolerance%")
     val results = items.parallelStream().map { encode(it) ?: "" }.collect(Collectors.toList())
     val lines = results.filter { it.isNotEmpty() }
     val missing = items.zip(results).filter { it.second.isEmpty() }.map { it.first.first }
@@ -113,6 +130,7 @@ fun main(args: Array<String>) {
         (if (hollow.isEmpty()) "" else ", ${hollow.size} hollowed") +
         (if (retried.isEmpty()) "" else ", thinned again (grown) ${retried.size}: ${retried.sorted().joinToString(" ")}") +
         (if (dotted.isEmpty()) "" else ", dots for pieces the thinning wiped out ${dotted.size}: ${dotted.sorted().joinToString(" ")}") +
+        (if (redrawn.isEmpty()) "" else ", rings drawn again ${redrawn.size} in ${redrawn.toSet().size} characters") +
         if (missing.isEmpty()) "" else ", missing ${missing.size} (${missing.take(10).joinToString(" ")}…)")
 }
 
@@ -215,4 +233,17 @@ fun isMark(traces: List<Trace>, index: Int): Boolean {
     if (maxOf(width, height) >= MARK_SIZE * RASTER_EM) return false
     val own = points.toHashSet()
     return traces.indices.none { it != index && traces[it].points.any { p -> p in own } }
+}
+
+/** Below this share of its area (after simplifying / before), a ring is simplified again at the ring tolerance (see --rings) */
+const val RING_KEPT = 0.7f
+
+/** The area inside a closed polyline (px²; the shoelace formula, sign dropped) */
+fun area(points: List<P>): Float {
+    var sum = 0.0
+    for (i in points.indices) {
+        val a = points[i]; val b = points[(i + 1) % points.size]
+        sum += a.first.toDouble() * b.second - b.first.toDouble() * a.second
+    }
+    return (kotlin.math.abs(sum) / 2).toFloat()
 }

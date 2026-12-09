@@ -1,5 +1,6 @@
 #!/bin/bash
-# 中心線を書き出す: 英字の組 (Noto Sans Thin) と日本語の組 (Noto Sans JP Thin の全部の字と縦書きの字形) を、許容 6% で (字ごとの許容は tools/tolerances.tsv)。
+# 中心線を書き出す: 英字の組 (Noto Sans Thin)・日本語の組 (Noto Sans JP Thin の全部の字と縦書きの字形)・韓国語の組 (Noto Sans KR Thin のハングル) を、
+# 許容 6% で (字ごとの許容は tools/tolerances.tsv)。
 # 出力は build/。比べる見本のために、英字の組とかなを許容 3%・2% でも書き出す
 # 使い方: リポジトリのどこからでも bash tools/glyphs.sh (Python は PYTHON で変えられる。既定は ~/.venvs/plabo の Python)
 set -eo pipefail
@@ -20,6 +21,9 @@ run $N/NotoSansJP-Thin.otf $O/jp-chars.txt 6 $O/jp.txt $F/tolerances.tsv --rethi
 # 縦書きの、cmap にない縦の字形 (縦組み用のかな・右上に寄せた小書きのかな・回した ー 〜 など。charsets.py が vert-glyphs.txt に書く) を、
 # 字形の番号で (--glyphs)。許容は元の字のもの
 run $N/NotoSansJP-Thin.otf $O/vert-glyphs.txt 6 $O/vert.txt $F/tolerances.tsv --rethin --glyphs
+# 韓国語の組 (12-09)。--rings=3: 単純化で面積が 7 割より小さくなった輪 (閉じた線) だけを 3% で引き直す (ㅗ ㅜ に挟まれた小さく平たい ㅇ が
+# 三角形やひし形になるため。12-09 のあなたの「2: a」と閾値の A。5 角形の丸と、線が 2 か所で付く丸 (요 여 など。輪にならない) は 6% のまま)
+run $N/NotoSansKR-Thin.otf $O/kr-chars.txt 6 $O/kr.txt $F/tolerances.tsv --rethin --rings=3
 for t in 3 2; do
   run $N/NotoSans-Thin.ttf $O/latin-chars.txt $t $O/latin-$t.txt - --rethin
   run $N/NotoSansJP-Thin.otf $O/kana-chars.txt $t $O/kana-$t.txt - --rethin

@@ -82,7 +82,7 @@ def kanji():
 
 
 def overview():
-    """3 つの太さで、英字・かな・文と、Noto の字形のまま入れた字 (noto-glyphs.txt・noto-latin-glyphs.txt) を並べる → overview.png"""
+    """3 つの太さで、英字・かな・文 (韓国語も) と、Noto の字形のまま入れた字 (noto-glyphs.txt・noto-latin-glyphs.txt) を並べる → overview.png"""
     noto = [line[0] for name in ("noto-glyphs.txt", "noto-latin-glyphs.txt")
             for line in (Path(__file__).parent / name).read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
     rows = [
@@ -92,6 +92,7 @@ def overview():
         "".join(chr(c) for c in range(0x30A1, 0x30FB)),
         "研究所の植物に水をやり、花が咲いたら種を採る。【お知らせ】★新しい鉢が届きました ※数量限定",
         "Ærøskøbing façade naïve Łódź Việt Nam Ξεσκεπάζω την ψυχοφθόρα Съешь же ещё этих булок",
+        "다람쥐 헌 쳇바퀴에 타고파 키스의 고유조건은 입술끼리 만나야 하고 특별한 기술은 필요치 않다 값 닭 않 옅 왜 홯 훈민정음",
     ] + ["".join(noto[k:k + 48]) for k in range(0, len(noto), 48)]
     size, W, PAD = 32, 2000, 30
     block = PAD + 30 + len(rows) * int(size * 1.55) + PAD

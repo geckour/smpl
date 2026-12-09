@@ -37,9 +37,9 @@ def deviation(task):
 def main():
     base, font_name, weights = Path(sys.argv[1]), sys.argv[2], [float(w) for w in sys.argv[3:]]
     glyphs = {}
-    for name in ("vert", "jp", "latin"):
+    for name in ("vert", "jp", "kr", "latin"):
         if (base / f"{name}.txt").exists():
-            glyphs.update(bf.read(base / f"{name}.txt", latin=name == "latin"))
+            glyphs.update(bf.read_set(base, name))
     noto = bf.filled_codes()  # Noto の字形のまま入れた字 (noto-glyphs.txt と noto-latin-glyphs.txt)
     variable = TTFont(base / font_name)
     for weight in weights:

@@ -2,8 +2,9 @@
 # 太さを変えて 3 つのウェイトを作る (重なりを除く)。--variable を付けると、同じ 3 つを型にした可変フォント (重なりを残す) も作る。
 # 使い方: ~/.venvs/plabo/bin/python -I tools/build_font.py build [--sets latin,jp] [--caps round|flat|flat-miter]
 #         [--only <字のファイル>] [--name <ファイル名の頭>] [--weights Light,Regular,Bold] [--noto <Noto Sans JP の可変フォント>] [--variable]
-#   --sets: 読むデータ (build/<名前>.txt)。latin は英字 (送り幅を太さに合わせて広げる)、ほかは日本語のフォントから
-#           (全角・半角の幅の字は送り幅を変えない)。同じ字は、前に書いたものが勝つ
+#   --sets: 読むデータ (build/<名前>.txt。read_set)。latin は英字 (送り幅を太さに合わせて広げる)、kr は韓国語のハングル (送り幅 920 を
+#           どの太さでも変えない。12-09 のあなたの「1: a」)、ほかは日本語のフォントから (全角・半角の幅の字は送り幅を変えない)。
+#           同じ字は、前に書いたものが勝つ
 #   --caps: 線端。flat-miter = 平ら・角は尖らせる (既定。12-08 のあなたの「1: c」)。flat = 平ら・角は丸。round = 丸 (角も丸)。
 #           平らにするのは、ほかの線とつながらない端だけで、ほかの線と端が重なる所 (中心線が交わりで分かれた所) は、flat では円で、
 #           flat-miter では外側の角を尖らせて埋める (junction_templates)
@@ -20,6 +21,8 @@
 #   --vertical: 縦書き (12-09 のあなたの「a」)。日本語の元のフォント (fonts/NotoSansJP-Thin.otf) から、縦の送りと原点 (vmtx・VORG) で
 #           vhea・vmtx を、vert・vrt2 (縦組みで縦の字形に置き換える) で GSUB を、BASE (字面の枠と欧文のベースラインの位置) をそのまま作る。
 #           cmap にない縦の字形は、--sets の vert (glyphs.sh が字形の番号で書き出す。名前は uni3041.vert など) から
+#   --base-table: BASE を取る元のフォント (既定は --vertical のフォント)。Noto Sans KR Thin の BASE は、Noto Sans JP Thin のものに
+#           ハングル (hang) の記録を足しただけなので、韓国語の組を入れるときはこちらから (12-09)
 #
 # flat-miter の輪郭 (stroke_templates) は、どの点も「中心線の点 + 太さの半分 × 決まった向き」で、太さに比例して動く。なので、
 # 太さの違う型どうしで点の数と並びがそろい、間の太さも型の間を補間してぴったり求まる (可変フォントの型にそのまま使える)。
@@ -79,9 +82,14 @@ ARC_TOLERANCE = 0.5  # 丸い所を折れ線で近づけるときの、ずれの
 NOTDEF = [(True, [(100, 0), (500, 0), (500, 700), (100, 700)])]
 
 
-def read(path: Path, latin: bool):
+def read_set(base: Path, name: str):
+    """--sets の組 1 つ (base/<名前>.txt) を、組に合った送り幅の決まりで読む: latin… は英字、kr… は韓国語 (広げない)、ほかは日本語"""
+    return read(base / f"{name}.txt", latin=name.startswith("latin"), fixed=name.startswith("kr"))
+
+
+def read(path: Path, latin: bool, fixed: bool = False):
     """コードポイント → (送り幅, [(閉じているか, 点の並び)], 送り幅を太さに合わせて広げるか)。単位はフォントの単位 (UPM)。
-    cmap にない字形 (縦の字形。vert.txt) は、コードポイントの代わりに名前 (str) で"""
+    cmap にない字形 (縦の字形。vert.txt) は、コードポイントの代わりに名前 (str) で。fixed: どの字も広げない (韓国語の組)"""
     glyphs = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         code, data = line.split("\t")
@@ -93,8 +101,10 @@ def read(path: Path, latin: bool):
             points = [tuple(int(v) * SCALE for v in p.split(",")) for p in part.lstrip("@").split(" ")]
             polylines.append((closed, points))
         # 英字と、日本語のフォントの字のうち全角 (1 em) でも半角 (0.5 em) でもない幅の字 (プロポーショナルの欧文など) は、送り幅を広げる。
-        # 幅 0 の字 (結合文字) は広げない (12-09 まで広げていて、前の字との間が空いた)
-        glyphs[code if "." in code else int(code, 16)] = (advance, polylines, advance > 0 and (latin or advance not in (UPM, UPM // 2)))
+        # 幅 0 の字 (結合文字) は広げない (12-09 まで広げていて、前の字との間が空いた)。韓国語の組 (fixed) のハングルは、幅 920 でも広げない
+        # (韓国語の字は太さで送り幅を変えないのが普通で、かな・漢字も広げていない。12-09 のあなたの「1: a」)
+        glyphs[code if "." in code else int(code, 16)] = (advance, polylines,
+                                                          advance > 0 and not fixed and (latin or advance not in (UPM, UPM // 2)))
     return glyphs
 
 
@@ -514,10 +524,12 @@ def glyph_name(code) -> str:
     return f"uni{code:04X}" if code <= 0xFFFF else f"u{code:05X}"
 
 
-def vertical_layout(source: TTFont, keys, latin_codes):
+def vertical_layout(source: TTFont, keys, latin_codes, base_source: TTFont = None):
     """縦書きの材料: (字の名前 → (縦の送り, 原点の高さ), {feature: {元の字の名前: 縦の字形の名前}}, BASE)。
-    縦の送りと原点は、日本語の組の字と縦の字形は元のフォントの vmtx・VORG から、英字の組の字は 1 em と VERT_ORIGIN。
-    置き換えは、元の字も縦の字形もこのフォントの日本語の組にあるものだけ"""
+    縦の送りと原点は、日本語の組の字と縦の字形は元のフォントの vmtx・VORG から、英字の組の字と、元のフォントにない字 (韓国語の組の
+    ハングル) は 1 em と VERT_ORIGIN (Noto Sans KR Thin のハングル 11,531 字も、どれもこの値)。
+    置き換えは、元の字も縦の字形もこのフォントの日本語の組にあるものだけ (Noto Sans KR の vert・vrt2 にも、ハングルの置き換えはない)。
+    BASE は base_source (なければ source) から"""
     vmtx, vorg, cmap = source["vmtx"].metrics, source["VORG"], source.getBestCmap()
     vert = vertical.substitutions(source)["vert"]
     present = set(keys)
@@ -533,11 +545,12 @@ def vertical_layout(source: TTFont, keys, latin_codes):
     substitutions = {tag: {glyph_name(code): glyph_name(target) for code, target in mapping.items() if target in present}
                      for tag, mapping in vertical.pairs(source, jp_codes).items()}
     base = newTable("BASE")
-    base.table = source["BASE"].table  # 座標だけで、字の番号を指さない (BaseCoord の形 1)
+    base.table = (base_source or source)["BASE"].table  # 座標だけで、字の番号を指さない (BaseCoord の形 1)
     return metrics, substitutions, base
 
 
-SCRIPTS = ("cyrl", "grek", "hani", "kana", "latn")  # GSUB の vert・vrt2 を付ける文字 (と DFLT。元のフォントと同じ。言語ごとの JAN は付けない)
+# GSUB の vert・vrt2 を付ける文字 (と DFLT。元のフォントと同じ。hang は Noto Sans KR にあるもので、12-09 に足した。言語ごとの JAN は付けない)
+SCRIPTS = ("cyrl", "grek", "hang", "hani", "kana", "latn")
 
 
 def merge_gsub(target, extra):
@@ -732,11 +745,12 @@ def main():
     parser.add_argument("--variable", action="store_true", help="可変フォント <名前>[wght].ttf も作る (flat-miter だけ)")
     parser.add_argument("--latin-layout", help="kern・mark・mkmk・ccmp を引き継ぐ英字の元のフォント (fonts/NotoSans-Thin.ttf)")
     parser.add_argument("--vertical", help="縦書きの vmtx・GSUB・BASE を引き継ぐ日本語の元のフォント (fonts/NotoSansJP-Thin.otf)")
+    parser.add_argument("--base-table", help="BASE を取る元のフォント (既定は --vertical のもの。韓国語の組を入れるときは fonts/NotoSansKR-Thin.otf)")
     args = parser.parse_args()
     base = Path(args.base)
     glyphs, latin_codes = {}, set()
     for name in reversed(args.sets.split(",")):
-        data = read(base / f"{name}.txt", latin=name.startswith("latin"))
+        data = read_set(base, name)
         glyphs.update(data)
         if name.startswith("latin"):
             latin_codes |= set(data)
@@ -773,7 +787,7 @@ def main():
     layout, layout_note = None, ""
     if args.vertical:
         keys = set(glyphs) | set(noto_codes)
-        layout = vertical_layout(TTFont(args.vertical), keys, latin_codes)
+        layout = vertical_layout(TTFont(args.vertical), keys, latin_codes, TTFont(args.base_table) if args.base_table else None)
         layout_note = ", vertical " + "/".join(f"{tag} {len(m)}" for tag, m in layout[1].items())
         layout_note += f" ({len([k for k in keys if isinstance(k, str)])} vertical glyphs)"
     with Pool() as pool:
