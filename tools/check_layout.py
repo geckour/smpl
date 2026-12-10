@@ -2,7 +2,7 @@
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
 #       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
-#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字・シンハラ文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
 #             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
@@ -129,6 +129,26 @@ EXTRA_LINES["Malayalam"] = lambda codes: devanagari_lines(codes, 0x400, (0x0D3A,
     [c + "\u0D4D\u200D" for c in "\u0D23\u0D28\u0D30\u0D32\u0D33"] + ["\u0D4E\u0D15", "\u0D4E\u0D2F"]
 # オリヤー文字 (12-11 から): 0x200 ずらして。ୱ (子音) ଼ (ヌクタ) ୕ (上の線) ୖ ୗ (長さの記号) はオリヤーだけの字
 EXTRA_LINES["Oriya"] = lambda codes: devanagari_lines(codes, 0x200, (0x0B71,), (0x0B3C, 0x0B55, 0x0B56, 0x0B57))
+
+
+def sinhala_lines(codes):
+    """シンハラ文字の結合子音などの文 (12-11 から。ほかのインド系と字の並びが違うので、デーヴァナーガリーの文をずらさずに作る): 子音 + ් + ZWJ + 子音
+    (結合子音)・子音 + ZWJ + ් + 子音 (触れ合う字)・子音 + ් + ZWJ + ය と ර (ヤンサヤ・ラカーランサヤ)・ර + ් + ZWJ + 子音 (レーパヤ)・
+    子音 + 母音記号・子音 + ්"""
+    have = set(codes)
+    cons = [chr(c) for c in range(0x0D9A, 0x0DC7) if c in have and unicodedata.category(chr(c)) == "Lo"]
+    signs = [chr(c) for c in list(range(0x0DCF, 0x0DE0)) + [0x0DF2, 0x0DF3, 0x0D81, 0x0D82, 0x0D83] if c in have]
+    al, zwj, ya, ra = "\u0DCA", "\u200D", "\u0DBA", "\u0DBB"
+    lines = [a + al + zwj + b for a in cons for b in cons]
+    lines += [a + zwj + al + b for a in cons for b in cons]
+    lines += [c + al + zwj + ya + s for c in cons for s in ("", "\u0DCF", "\u0DD2")]
+    lines += [c + al + zwj + ra + s for c in cons for s in ("", "\u0DCF", "\u0DD2", "\u0DD4")]
+    lines += [ra + al + zwj + c + s for c in cons for s in ("", "\u0DCF", "\u0DD2", "\u0DD3")]
+    lines += [c + s for c in cons for s in signs] + [c + al for c in cons]
+    return lines
+
+
+EXTRA_LINES["Sinhala"] = sinhala_lines
 
 
 def cases(source: TTFont, codes, shared, name=None):

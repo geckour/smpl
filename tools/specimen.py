@@ -11,7 +11,7 @@
 #             (行の中心に細い線。フォントのファイル名を渡すと、そのフォントの Regular の名前の代わりに使う)
 #   alphabets: 字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・エチオピア。12-10 から): 元の Thin と 3 つの太さの
 #             字母と語 → alphabets.png・全部の字を元の字形に重ねたもの → alphabets-chars.png
-#   scripts: 文字ごとのファミリー (Thai・ThaiLooped・Lao・LaoLooped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya。12-10 から): 同じく、ファミリーごとのフォントで → scripts.png・scripts-chars.png
+#   scripts: 文字ごとのファミリー (Thai・ThaiLooped・Lao・LaoLooped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala。12-10 から): 同じく、ファミリーごとのフォントで → scripts.png・scripts-chars.png
 # 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical|alphabets|scripts [可変フォント|前のフォント] [--family=JP]
 #   --family: 地域ごとのファミリー (JP・KR・SC・TC・HK。既定は JP。12-09 から Noto と同じ分け方) と文字ごとのファミリー (Thai など。vertical は
 #             ない)。overview・variable・vertical は、その
@@ -52,7 +52,8 @@ FAMILY_TEXT = {
 # 世界人権宣言の第 1 条の初めのつもりの文 (原文とは照らし合わせていない)・あいさつと語と地名・母音記号の付いた形・結合子音とチッル・母音・数字と分数
 # (字の幅が広いので 6 行に分けた。12-11 から)。オリヤーは世界人権宣言の第 1 条の初めのつもりの文 (原文とは照らし合わせていない)・あいさつと語と地名・
 # 母音記号の付いた形・結合子音とヌクタの付いた字の対 (ଡ ଡ଼・ଢ ଢ଼)・母音と数字 (12-11 から)。
-# 英字の記号の組 (“ ” – … × など) も並べる
+# シンハラは世界人権宣言の第 1 条の初めのつもりの文 (原文とは照らし合わせていない)・あいさつと語と地名・母音記号の付いた形・ZWJ で作る結合子音・
+# 母音と数字 (字の幅が広いので 6 行に分けた。12-11 から)。英字の記号の組 (“ ” – … × など) も並べる
 THAI_TEXT = ["เป็นมนุษย์สุดประเสริฐเลิศคุณค่า กว่าบรรดาฝูงสัตว์เดรัจฉาน", "จงฝ่าฟันพัฒนาวิชาการ อย่าล้างผลาญฤๅเข่นฆ่าบีฑาใคร",
              "ญุ ฐู ปั้น ฝั่ง ฟ้า น้ำ กำ ป่ ป้ ป๊ ป๋ สวัสดี ๑๒๓๔๕ ฿100 ◌ั ◌ิ ◌ุ"]
 LAO_TEXT = ["ກຂຄງຈສຊຍດຕຖທນບປຜຝພຟມຢຣລວຫອຮ ໜ ໝ ຫຼ", "ກິ ກີ ກຶ ກື ກຸ ກູ ກົ ກັ ກ່ ກ້ ກ໊ ກ໋ ກຳ ປີ່ ຟ້າ ນ້ຳ ◌ິ ◌ຸ",
@@ -80,13 +81,16 @@ MALAYALAM_TEXT = ["മനുഷ്യരെല്ലാവരും തുല്
 ORIYA_TEXT = ["ସବୁ ମଣିଷ ଜନ୍ମକାଳରୁ ସ୍ୱାଧୀନ", "ନମସ୍କାର  ଓଡ଼ିଆ ଭାଷା  ଭୁବନେଶ୍ୱର  କଟକ",
               "କ କା କି କୀ କୁ କୂ କୃ କେ କୈ କୋ କୌ କ୍ କଂ କଃ କଁ", "କ୍ଷ ଶ୍ରୀ ପ୍ର ସ୍ତ୍ର ଦ୍ଦ ତ୍ମ ନ୍ୟ ଲ୍ଲ କ୍କ ଜ୍ଞ  ଡ ଡ଼ ଢ ଢ଼",
               "ଅ ଆ ଇ ଈ ଉ ଊ ଋ ଏ ଐ ଓ ଔ  ୦୧୨୩୪୫୬୭୮୯ ₹୧୦୦"]
+SINHALA_TEXT = ["සියලු මනුෂ්‍යයෝ නිදහස්ව උපත ලබා ඇත", "ආයුබෝවන්  සිංහල භාෂාව  කොළඹ  මහනුවර",
+                "ක කා කැ කෑ කි කී කු කූ කෘ කෙ කේ කෛ", "කො කෝ කෞ ක් කං කඃ  ක්‍ෂ ශ්‍රී ප්‍ර ක්‍ය ර්‍ක",
+                "න්‍ද ද්‍ධ ම්‍බ ට්‍ඨ  අ ආ ඇ ඈ ඉ ඊ උ ඌ", "එ ඒ ඓ ඔ ඕ ඖ  ෦෧෨෩෪෫෬෭෮෯"]
 SHARED_TEXT = "“Quote” ‘single’ – — … × ÷ ± ° № ™ © ® € £ ¥ ¶ § † ‡ • ‰ ′ ″"
 for _name, _text in (("Thai", THAI_TEXT), ("ThaiLooped", THAI_TEXT), ("Lao", LAO_TEXT), ("LaoLooped", LAO_TEXT), ("Bengali", BENGALI_TEXT),
                      ("Devanagari", DEVANAGARI_TEXT), ("Gujarati", GUJARATI_TEXT),
-                     ("Gurmukhi", GURMUKHI_TEXT), ("Tamil", TAMIL_TEXT), ("Telugu", TELUGU_TEXT), ("Kannada", KANNADA_TEXT), ("Malayalam", MALAYALAM_TEXT), ("Oriya", ORIYA_TEXT)):
+                     ("Gurmukhi", GURMUKHI_TEXT), ("Tamil", TAMIL_TEXT), ("Telugu", TELUGU_TEXT), ("Kannada", KANNADA_TEXT), ("Malayalam", MALAYALAM_TEXT), ("Oriya", ORIYA_TEXT), ("Sinhala", SINHALA_TEXT)):
     FAMILY_TEXT[_name] = _text + [SHARED_TEXT]
 # 塗りの字の一覧 (overview・variable)。文字ごとのファミリーは、英字の記号の組の一覧
-NOTO_LIST = "noto-glyphs-latinshared.txt" if FAMILY in ("Thai", "ThaiLooped", "Lao", "LaoLooped", "Bengali", "Devanagari", "Gujarati", "Gurmukhi", "Tamil", "Telugu", "Kannada", "Malayalam", "Oriya") else f"noto-glyphs-{FAMILY.lower()}.txt"
+NOTO_LIST = "noto-glyphs-latinshared.txt" if FAMILY in ("Thai", "ThaiLooped", "Lao", "LaoLooped", "Bengali", "Devanagari", "Gujarati", "Gurmukhi", "Tamil", "Telugu", "Kannada", "Malayalam", "Oriya", "Sinhala") else f"noto-glyphs-{FAMILY.lower()}.txt"
 label_font = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc", 18)  # 見出しだけ (日本語を書くため)
 
 
@@ -185,7 +189,8 @@ VARIABLE_TEXT = {"Thai": ("Aa Rg & สวัสดี ภาษาไทย ป�
                  "Telugu": ("Aa Rg & నమస్కారం తెలుగు", "కఖగ Wx శ్రీ"),
                  "Kannada": ("Aa Rg & ನಮಸ್ಕಾರ ಕನ್ನಡ", "ಕಖಗ Wx ಶ್ರೀ"),
                  "Malayalam": ("Aa Rg & നമസ്കാരം മലയാളം", "കഖഗ Wx ശ്രീ"),
-                 "Oriya": ("Aa Rg & ନମସ୍କାର ଓଡ଼ିଆ", "କତନମ Wx ଶ୍ରୀ")}
+                 "Oriya": ("Aa Rg & ନମସ୍କାର ଓଡ଼ିଆ", "କତନମ Wx ଶ୍ରୀ"),
+                 "Sinhala": ("Aa Rg & ආයුබෝවන් සිංහල", "කගම Wx ශ්‍රී")}
 
 
 def variable():
@@ -371,7 +376,7 @@ SCRIPT_TEXT = [(name, heading, [(t, None) for t in text]) for name, heading, tex
     ("Thai", "タイ・輪のない形", THAI_TEXT), ("ThaiLooped", "タイ・輪のある形", THAI_TEXT),
     ("Lao", "ラオ・輪のない形", LAO_TEXT), ("LaoLooped", "ラオ・輪のある形", LAO_TEXT), ("Bengali", "ベンガル", BENGALI_TEXT),
     ("Devanagari", "デーヴァナーガリー", DEVANAGARI_TEXT), ("Gujarati", "グジャラート", GUJARATI_TEXT),
-    ("Gurmukhi", "グルムキー", GURMUKHI_TEXT), ("Tamil", "タミル", TAMIL_TEXT), ("Telugu", "テルグ", TELUGU_TEXT), ("Kannada", "カンナダ", KANNADA_TEXT), ("Malayalam", "マラヤーラム", MALAYALAM_TEXT), ("Oriya", "オリヤー", ORIYA_TEXT))]
+    ("Gurmukhi", "グルムキー", GURMUKHI_TEXT), ("Tamil", "タミル", TAMIL_TEXT), ("Telugu", "テルグ", TELUGU_TEXT), ("Kannada", "カンナダ", KANNADA_TEXT), ("Malayalam", "マラヤーラム", MALAYALAM_TEXT), ("Oriya", "オリヤー", ORIYA_TEXT), ("Sinhala", "シンハラ", SINHALA_TEXT))]
 
 
 def script_sheets(entries, out_stem, font_stem, heading_suffix=""):
