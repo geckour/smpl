@@ -11,8 +11,10 @@
 #             (行の中心に細い線。フォントのファイル名を渡すと、そのフォントの Regular の名前の代わりに使う)
 #   alphabets: 字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・エチオピア。12-10 から): 元の Thin と 3 つの太さの
 #             字母と語 → alphabets.png・全部の字を元の字形に重ねたもの → alphabets-chars.png
-# 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical|alphabets [可変フォント|前のフォント] [--family=JP]
-#   --family: 地域ごとのファミリー (JP・KR・SC・TC・HK。既定は JP。12-09 から Noto と同じ分け方)。overview・variable・vertical は、その
+#   scripts: 文字ごとのファミリー (Thai・ThaiLooped・Lao・LaoLooped。12-10 から): 同じく、ファミリーごとのフォントで → scripts.png・scripts-chars.png
+# 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical|alphabets|scripts [可変フォント|前のフォント] [--family=JP]
+#   --family: 地域ごとのファミリー (JP・KR・SC・TC・HK。既定は JP。12-09 から Noto と同じ分け方) と文字ごとのファミリー (Thai など。vertical は
+#             ない)。overview・variable・vertical は、その
 #             ファミリーのフォント (PlaboLineDraft<地域>-*.ttf) と文で描き、JP 以外は出力の名前の末尾に -<地域> を付ける (overview-sc.png など)。
 #             kanji・latin・compare・alphabets は JP のファミリーで描く
 import sys
@@ -38,6 +40,17 @@ FAMILY_TEXT = {
     "TC": ["這個週末我們去圖書館看書，寫一篇關於語言和文化的文章。", "「你好！」他說：「今天天氣很好，我們一起去公園吧？」 骨直令門說這過邊銀錢鳥龍馬車"],
     "HK": ["今個週末我哋去圖書館睇書，寫一篇關於語言同文化嘅文章。", "「你好！」佢話：「今日天氣好好，我哋一齊去公園啦！」 骨直令門說這過邊銀錢鳥龍馬車"],
 }
+# 文字ごとのファミリー (12-10 から)。文は私が選んだもの: タイは 44 の子音を全部使う詩の初めの 4 行と、記号の付き方が変わる語 (ญ ฐ の下の部分が
+# 取れる・ป ฝ ฟ の横で声調記号が左へ寄る など)。ラオは子音の並び・記号・地名とあいさつ。英字の記号の組 (“ ” – … × など) も並べる
+THAI_TEXT = ["เป็นมนุษย์สุดประเสริฐเลิศคุณค่า กว่าบรรดาฝูงสัตว์เดรัจฉาน", "จงฝ่าฟันพัฒนาวิชาการ อย่าล้างผลาญฤๅเข่นฆ่าบีฑาใคร",
+             "ญุ ฐู ปั้น ฝั่ง ฟ้า น้ำ กำ ป่ ป้ ป๊ ป๋ สวัสดี ๑๒๓๔๕ ฿100 ◌ั ◌ิ ◌ุ"]
+LAO_TEXT = ["ກຂຄງຈສຊຍດຕຖທນບປຜຝພຟມຢຣລວຫອຮ ໜ ໝ ຫຼ", "ກິ ກີ ກຶ ກື ກຸ ກູ ກົ ກັ ກ່ ກ້ ກ໊ ກ໋ ກຳ ປີ່ ຟ້າ ນ້ຳ ◌ິ ◌ຸ",
+            "ສະບາຍດີ ຂອບໃຈ ພາສາລາວ ວຽງຈັນ ຫຼວງພະບາງ ໑໒໓໔໕ ₭100"]
+SHARED_TEXT = "“Quote” ‘single’ – — … × ÷ ± ° № ™ © ® € £ ¥ ¶ § † ‡ • ‰ ′ ″"
+for _name, _text in (("Thai", THAI_TEXT), ("ThaiLooped", THAI_TEXT), ("Lao", LAO_TEXT), ("LaoLooped", LAO_TEXT)):
+    FAMILY_TEXT[_name] = _text + [SHARED_TEXT]
+# 塗りの字の一覧 (overview・variable)。文字ごとのファミリーは、英字の記号の組の一覧
+NOTO_LIST = "noto-glyphs-latinshared.txt" if FAMILY in ("Thai", "ThaiLooped", "Lao", "LaoLooped") else f"noto-glyphs-{FAMILY.lower()}.txt"
 label_font = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc", 18)  # 見出しだけ (日本語を書くため)
 
 
@@ -103,7 +116,7 @@ def kanji():
 
 def overview():
     """3 つの太さで、英字・ファミリーの文と、Noto の字形のまま入れた字 (noto-glyphs-<地域>.txt・noto-latin-glyphs.txt) を並べる → overview.png"""
-    noto = [line[0] for name in (f"noto-glyphs-{FAMILY.lower()}.txt", "noto-latin-glyphs.txt")
+    noto = [line[0] for name in (NOTO_LIST, "noto-latin-glyphs.txt")
             for line in (Path(__file__).parent / name).read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
     rows = [
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789",
@@ -126,18 +139,25 @@ def overview():
     print(f"wrote {base / f'overview{SUFFIX}.png'} {image.size}")
 
 
+# 可変フォントの見本の文 (文字ごとのファミリー。既定は CJK の文)
+VARIABLE_TEXT = {"Thai": ("Aa Rg & สวัสดี ภาษาไทย ปั้น ญุ", "กขค Wx ฟ้า"), "ThaiLooped": ("Aa Rg & สวัสดี ภาษาไทย ปั้น ญุ", "กขค Wx ฟ้า"),
+                 "Lao": ("Aa Rg & ສະບາຍດີ ພາສາລາວ ປີ່", "ກຂຄ Wx ຟ້າ"), "LaoLooped": ("Aa Rg & ສະບາຍດີ ພາສາລາວ ປີ່", "ກຂຄ Wx ຟ້າ")}
+
+
 def variable():
     """可変フォント (PlaboLineDraft<地域>[wght].ttf) を、wght を 300 から 700 まで 50 ずつ変えて並べ、型の太さ (300・400・700) は固定のフォントと
     交互に並べて比べる。Noto の字形のまま入れた字を 3 つの太さで、最後に角とつなぎ目を大きく描く → variable.png
     (FreeType が、重なったままの輪郭を塗る。Mac の描画で見るのは coretext_specimen.swift)"""
     path = str(sys.argv[3]) if len(sys.argv) > 3 else str(base / f"{STEM}[wght].ttf")
-    text = "Aa Rg & あア 永東京 研究所の植物に水をやる"
-    big = "永東京 Wx 必"
+    text, big = VARIABLE_TEXT.get(FAMILY, ("Aa Rg & あア 永東京 研究所の植物に水をやる", "永東京 Wx 必"))
     size, big_size, W, PAD = 44, 150, 1500, 30
     weights = list(range(300, 701, 50))
     statics = {300: "Light", 400: "Regular", 700: "Bold"}
     rows = len(weights) + len(statics)
     noto = "【お知らせ】★●■◆▲※ ━┣█ ❶➊"  # Noto の字形のまま入れた字 (重なりを残した Noto の輪郭を補間する)
+    if FAMILY in VARIABLE_TEXT:  # 文字ごとのファミリー: 英字の組と英字の記号の組の塗りの字
+        noto = "".join(line[0] for name in ("noto-latin-glyphs.txt", NOTO_LIST)
+                       for line in (Path(__file__).parent / name).read_text(encoding="utf-8").splitlines() if line and not line.startswith("#"))
     image = Image.new("RGB", (W, PAD + rows * (size + 26) + 40 + 3 * (size + 26) + 40 + 3 * (big_size + 50) + PAD), BG)
     draw = ImageDraw.Draw(image)
     y = PAD
@@ -302,59 +322,79 @@ ALPHABET_TEXT = [
 ]
 
 
-def alphabets():
-    """字数の少ないアルファベット (12-10 から): 文字ごとに、元の Noto Sans <文字> Thin と 3 つの太さで字母と語を並べる → alphabets.png。
-    全部の字を、元の字形 (青) に Light (白) を重ねて並べる → alphabets-chars.png (JP のファミリーで)"""
+# 文字ごとのファミリーの見本の文 (scripts。ALPHABET_TEXT と同じ形)
+SCRIPT_TEXT = [(name, heading, [(t, None) for t in text]) for name, heading, text in (
+    ("Thai", "タイ・輪のない形", THAI_TEXT), ("ThaiLooped", "タイ・輪のある形", THAI_TEXT),
+    ("Lao", "ラオ・輪のない形", LAO_TEXT), ("LaoLooped", "ラオ・輪のある形", LAO_TEXT))]
+
+
+def script_sheets(entries, out_stem, font_stem, heading_suffix=""):
+    """GSUB・GPOS を全部引き継いだ文字の見本: entries (元のフォントの名前, 見出し, [(文, feature)]) ごとに、元の Noto Sans <名前> Thin と
+    3 つの太さで文を並べる → <out_stem>.png。全部の字を、元の字形 (青) に Light (白) を重ねて並べる → <out_stem>-chars.png。
+    font_stem(名前): このフォントのファイル名の頭"""
     from PIL import ImageChops
     fonts_dir = Path(__file__).parent.parent / "fonts"
-    size, W = 34, 1800
-    rows = sum(len(texts) for _, _, texts in ALPHABET_TEXT) * 4
-    image = Image.new("RGB", (W, 30 + len(ALPHABET_TEXT) * 50 + rows * 48), BG)
+    size, W, step = 34, 1800, 52
+    rows = sum(len(texts) for _, _, texts in entries) * 4
+    image = Image.new("RGB", (W, 30 + len(entries) * 60 + rows * step), BG)
     draw = ImageDraw.Draw(image)
     y = 20
-    for name, heading, texts in ALPHABET_TEXT:
-        draw.text((20, y), f"{heading} ({name})", font=label_font, fill=FG)
+    for name, heading, texts in entries:
+        draw.text((20, y), f"{heading} ({name}){heading_suffix}", font=label_font, fill=FG)
         y += 36
-        fonts = [(f"Noto Sans {name} Thin (元)", fonts_dir / f"NotoSans{name}-Thin.ttf", LABEL)] + [
-            (style, base / f"{JP_STEM}-{style}.ttf", FG) for style in ("Light", "Regular", "Bold")]
+        fonts = [(f"Noto Sans {name.replace('Looped', ' Looped')} Thin (元)", fonts_dir / f"NotoSans{name}-Thin.ttf", LABEL)] + [
+            (style, base / f"{font_stem(name)}-{style}.ttf", FG) for style in ("Light", "Regular", "Bold")]
         for text, feature in texts:
             for label, path, color in fonts:
                 font = ImageFont.truetype(str(path), size)
-                draw.text((40, y + 10), label + (f" ({feature})" if feature else ""), font=label_font, fill=LABEL)
+                draw.text((40, y + 12), label + (f" ({feature})" if feature else ""), font=label_font, fill=LABEL)
                 features = [feature] if feature else None
                 if name == "Hebrew":  # 右から左
-                    draw.text((W - 40, y + size), text, font=font, fill=color, anchor="rs", direction="rtl", features=features)
+                    draw.text((W - 40, y + size + 4), text, font=font, fill=color, anchor="rs", direction="rtl", features=features)
                 else:
-                    draw.text((380, y + size), text, font=font, fill=color, anchor="ls", features=features)
-                y += 48
+                    draw.text((380, y + size + 4), text, font=font, fill=color, anchor="ls", features=features)
+                y += step
         y += 14
-    image.crop((0, 0, W, y)).save(base / "alphabets.png")
-    print(f"wrote {base / 'alphabets.png'}")
+    image.crop((0, 0, W, y)).save(base / f"{out_stem}.png")
+    print(f"wrote {base / f'{out_stem}.png'}")
     cell, columns, glyph = 56, 31, 44
     blocks = [(name, heading, [c for c in (base / f"alpha-{name.lower()}-chars.txt").read_text(encoding="utf-8")])
-              for name, heading, _ in ALPHABET_TEXT]
+              for name, heading, _ in entries]
     grid = Image.new("RGB", (40 + columns * cell, 20 + sum(34 + -(-len(c) // columns) * cell + 10 for _, _, c in blocks)), BG)
     draw = ImageDraw.Draw(grid)
-    light = ImageFont.truetype(str(base / f"{JP_STEM}-Light.ttf"), glyph)
     y = 14
     for name, heading, chars in blocks:
-        draw.text((20, y), f"{heading} ({name}) {len(chars)} 字。青 = 元の Noto Sans {name} Thin・白 = Light", font=label_font, fill=FG)
+        draw.text((20, y), f"{heading} ({name}) {len(chars)} 字。青 = 元の Noto Sans {name.replace('Looped', ' Looped')} Thin・白 = Light", font=label_font, fill=FG)
         y += 34
         ref = ImageFont.truetype(str(fonts_dir / f"NotoSans{name}-Thin.ttf"), glyph)
+        light = ImageFont.truetype(str(base / f"{font_stem(name)}-Light.ttf"), glyph)
         for i, ch in enumerate(chars):
             layers = []
             for font in (ref, light):
                 layer = Image.new("L", (cell, cell), 0)
-                ImageDraw.Draw(layer).text((cell // 2, int(cell * 0.72)), ch, font=font, fill=255, anchor="ms")
+                ImageDraw.Draw(layer).text((cell // 2, int(cell * 0.68)), ch, font=font, fill=255, anchor="ms")
                 layers.append(layer)
             a, b = layers
             tile = Image.merge("RGB", (ImageChops.multiply(a, Image.new("L", a.size, 70)), ImageChops.multiply(a, Image.new("L", a.size, 110)), a))
             tile.paste((255, 255, 255), mask=b)
             grid.paste(tile, (20 + (i % columns) * cell, y + (i // columns) * cell))
         y += -(-len(chars) // columns) * cell + 10
-    grid.save(base / "alphabets-chars.png")
-    print(f"wrote {base / 'alphabets-chars.png'} {grid.size}")
+    grid.save(base / f"{out_stem}-chars.png")
+    print(f"wrote {base / f'{out_stem}-chars.png'} {grid.size}")
+
+
+def alphabets():
+    """字数の少ないアルファベット (12-10 から): 元の Thin と 3 つの太さの字母と語 → alphabets.png・全部の字を元の字形に重ねたもの →
+    alphabets-chars.png (JP のファミリーで)"""
+    script_sheets(ALPHABET_TEXT, "alphabets", lambda name: JP_STEM)
+
+
+def scripts():
+    """文字ごとのファミリー (タイ・ラオなど。12-10 から): ファミリーごとに、元の Thin と 3 つの太さの文 → scripts.png・全部の字を元の字形に
+    重ねたもの → scripts-chars.png (それぞれのファミリーのフォント PlaboLineDraft<文字>-*.ttf で。build にあるファミリーだけ)"""
+    entries = [e for e in SCRIPT_TEXT if (base / f"PlaboLineDraft{e[0]}-Regular.ttf").exists()]
+    script_sheets(entries, "scripts", lambda name: f"PlaboLineDraft{name}")
 
 
 {"compare": compare, "kanji": kanji, "overview": overview, "variable": variable, "latin": latin, "vertical": vertical,
- "alphabets": alphabets}[mode]()
+ "alphabets": alphabets, "scripts": scripts}[mode]()

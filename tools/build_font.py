@@ -4,10 +4,13 @@
 #         [--only <字のファイル>] [--name <ファイル名の頭>] [--family <ファミリー名>] [--weights Light,Regular,Bold] [--noto <Noto Sans JP の可変フォント>] [--variable]
 #   --family: ファミリー名 (既定は FAMILY)。地域ごとのファミリー (12-09 のあなたの「1: c」「Noto の分け方を踏襲したいです」) で
 #           「Plabo Line Draft JP」「… KR」「… SC」「… TC」「… HK」にする (all.sh)
-#   --sets: 読むデータ (build/<名前>.txt。read_set)。latin は英字 (送り幅を太さに合わせて広げる)、alphabets は字数の少ないアルファベット
-#           (英字と同じ。12-10 から)、hangul はハングル (送り幅 920 をどの太さでも変えない。12-09 のあなたの「1: a」)、ほか (jp・kr・sc・tc・hk と
-#           縦の字形の <地域>vert) は CJK のフォントから (全角・半角の幅の字は送り幅を変えない)。同じ字は、前に書いたものが勝つ。
-#           ファミリーごとの組は all.sh
+#   --sets: 読むデータ (build/<名前>.txt。read_set)。latin は英字 (送り幅を太さに合わせて広げる)、latinshared は英字の記号の組 (英字と同じ。
+#           12-10 から。文字ごとのファミリーにだけ入れる)、alphabets は字数の少ないアルファベット (英字と同じ。12-10 から)、alpha-<文字>・
+#           alpha-<文字>-forms は文字ごとのファミリーの文字 (タイ・ラオなど。英字と同じ。12-10 から)、hangul はハングル (送り幅 920 をどの太さでも
+#           変えない。12-09 のあなたの「1: a」)、ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントから (全角・半角の幅の字は
+#           送り幅を変えない)。同じ字は、前に書いたものが勝つ。ファミリーごとの組は all.sh。CJK の組がなければ、著作権の欄に Adobe の表示を入れない
+#   --metrics: 行の高さを、渡したフォント (コンマで) の値から決める (12-10 から。文字ごとのファミリーで、Noto Sans Thin とその文字の Thin を渡す)。
+#           hhea と sTypo の上は大きいほう・下は深いほう、usWin も大きいほう。渡さなければ CJK の値 (ASCENT・TYPO_ASCENT など)
 #   --caps: 線端。flat-miter = 平ら・角は尖らせる (既定。12-08 のあなたの「1: c」)。flat = 平ら・角は丸。round = 丸 (角も丸)。
 #           平らにするのは、ほかの線とつながらない端だけで、ほかの線と端が重なる所 (中心線が交わりで分かれた所) は、flat では円で、
 #           flat-miter では外側の角を尖らせて埋める (junction_templates)
@@ -24,7 +27,8 @@
 #           ccmp は縦書きの vert・vrt2 と 1 つの GSUB にまとめる (merge_layout)。合字のカーソル位置 (GDEF の LigCaretList) も、字のずらし分
 #           だけ動かす (12-10 から。それまで動かしていなかった)
 #   --alphabets: 字数の少ないアルファベットの元のフォント (fonts/NotoSansHebrew-Thin.ttf,… をコンマで。alphabets.py。12-10 のあなたの
-#           「どちらもおすすめの形で進めてください」)。--sets の alphabets の字 (前のフォントの字が勝つ) と cmap にない字形 (文字のタグ.元の名前) の
+#           「どちらもおすすめの形で進めてください」。文字ごとのファミリーでは、その文字の元のフォント 1 つ)。--sets の alphabets・alpha-<文字>・
+#           alpha-<文字>-forms の字 (前のフォントの字が勝つ) と cmap にない字形 (文字のタグ.元の名前) の
 #           GSUB・GPOS・GDEF を、feature を絞らずに全部引き継ぎ、--latin-layout のものと 1 つにまとめる (merge_layout・merge_gdef。
 #           lookup・記号の組・feature の番号を付け替える)。英字の組と重なる結合文字で、元の字形と位置のずれだけが違うものは、その文字の
 #           記号のアンカーをずれの分だけ動かす。字の並びは元のフォントごとの字形の順で (glyph_order)、それでも順の崩れる Coverage
@@ -74,8 +78,10 @@ VERSION = "Version 0.500; prototype"
 # (前は仮の 1100 + 300)。sTypoAscender・sTypoDescender は字面の枠 (ideographic em-box) にする (OS/2 の仕様: 縦組みもする CJK の
 # フォントは em-box の上下にしないと、縦組みが崩れる)。USE_TYPO_METRICS は付けない (付けると、行の高さが em-box の 1 em になる)。
 # win は墨の外接箱より小さい (〱 〲 の縦 2 em の字や下に付く結合文字は、古い Windows の描き方 (GDI) で切れる。Noto Sans JP も同じ)
-ASCENT, DESCENT = 1160, -288  # hhea と usWinAscent・usWinDescent
+ASCENT, DESCENT = 1160, -288  # hhea
+WIN_ASCENT, WIN_DESCENT = 1160, 288  # usWinAscent・usWinDescent
 TYPO_ASCENT, TYPO_DESCENT = 880, -120  # em-box (BASE の ideo と同じ)
+# 文字ごとのファミリー (CJK の組なし。12-10 から) は、--metrics で main がこれらを書き換える (読むのは親のプロセスだけ)
 VERT_ORIGIN = 880  # 縦組みの原点の高さ (em-box の上。Noto Sans JP の VORG の既定)。英字の組の字も、これと送り 1 em
 VHEA_ASCENT, VHEA_DESCENT = 500, -500  # 縦組みの行の、中心線から左右の幅 (Noto Sans JP と同じ)
 # スタイルの名前 → (usWeightClass = 可変フォントの wght の値, 線の太さ (1 em = 1000))
@@ -84,11 +90,10 @@ DEFAULT_STYLE = "Regular"  # 可変フォントの既定の型
 HALF_MAX = max(width for _, width in WEIGHTS.values()) / 2  # 曲がり角の内側が折り返すかを、いちばん太い型の太さの半分で見る
 MITER_LIMIT = 2.0  # 尖らせる角の、頂点から先までの長さの上限 (太さの半分の倍数)。超えたら四角く切る (Clipper の JT_MITER と同じ)
 THIN_STEM = 26  # 元の Noto Sans Thin の縦線の太さ ('l' の幅)。英字は、線を太らせた分 (太さ - これ) を左右に足す
-# 著作権の欄 (元のフォントの表示)。--alphabets を渡すと、main がその元のフォントの表示 (name の 0 番) を 2 つの間に足す
-COPYRIGHTS = [
-    "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic).",
-    "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.",
-]
+# 著作権の欄 (元のフォントの表示)。--alphabets を渡すと、main がその元のフォントの表示 (name の 0 番) を後ろに足し、CJK の組があれば最後に
+# Adobe の表示を足す (読むのは親のプロセスだけ)
+COPYRIGHTS = ["Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)."]
+ADOBE_COPYRIGHT = "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'."
 LICENSE = "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org"
 LICENSE_URL = "https://openfontlicense.org"
 PRECISION = 8  # Clipper に渡す座標の倍率 (整数で計算するので、細かく)
@@ -96,11 +101,11 @@ ARC_TOLERANCE = 0.5  # 丸い所を折れ線で近づけるときの、ずれの
 NOTDEF = [(True, [(100, 0), (500, 0), (500, 700), (100, 700)])]
 
 
-PROPORTIONAL_SETS = ("latin", "alphabets")  # 英字と同じ送り幅の決まりの組 (名前の頭)
+PROPORTIONAL_SETS = ("latin", "alphabets", "alpha-")  # 英字と同じ送り幅の決まりの組 (名前の頭)
 
 
 def read_set(base: Path, name: str):
-    """--sets の組 1 つ (base/<名前>.txt) を、組に合った送り幅の決まりで読む: latin…・alphabets は英字、hangul… はハングル (広げない)、
+    """--sets の組 1 つ (base/<名前>.txt) を、組に合った送り幅の決まりで読む: latin…・alphabets・alpha-… は英字、hangul… はハングル (広げない)、
     ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントの字"""
     return read(base / f"{name}.txt", latin=name.startswith(PROPORTIONAL_SETS), fixed=name.startswith("hangul"))
 
@@ -842,6 +847,15 @@ def attach_vertical(font, layout):
     font["BASE"] = base
 
 
+def set_metrics(fonts):
+    """行の高さを、fonts (Noto Sans Thin とその文字の Thin) の値から決める (文字ごとのファミリー。12-10 から。私の判断): hhea と sTypo は
+    上が大きいほう・下が深いほう、usWin も大きいほう。行の間 (lineGap) は 0。読むのは親のプロセスだけ"""
+    global ASCENT, DESCENT, WIN_ASCENT, WIN_DESCENT, TYPO_ASCENT, TYPO_DESCENT
+    ASCENT, DESCENT = max(f["hhea"].ascent for f in fonts), min(f["hhea"].descent for f in fonts)
+    WIN_ASCENT, WIN_DESCENT = max(f["OS/2"].usWinAscent for f in fonts), max(f["OS/2"].usWinDescent for f in fonts)
+    TYPO_ASCENT, TYPO_DESCENT = max(f["OS/2"].sTypoAscender for f in fonts), min(f["OS/2"].sTypoDescender for f in fonts)
+
+
 def family_name(caps: str) -> str:
     return FAMILY if caps == "flat-miter" else f"{FAMILY} {caps.title().replace('-', ' ')}"
 
@@ -898,7 +912,7 @@ def assemble(codes, values, advances, style: str, family: str, out: Path, overla
     fb.setupOS2(
         version=4, usWeightClass=weight_class, fsSelection=selection, achVendID="NONE",
         sTypoAscender=TYPO_ASCENT, sTypoDescender=TYPO_DESCENT, sTypoLineGap=0,
-        usWinAscent=ASCENT, usWinDescent=-DESCENT,
+        usWinAscent=WIN_ASCENT, usWinDescent=WIN_DESCENT,
         sxHeight=536, sCapHeight=714,  # Noto Sans の x の高さと大文字の高さ
     )
     fb.font["OS/2"].recalcUnicodeRanges(fb.font)
@@ -991,9 +1005,12 @@ def main():
                                             "--latin-layout も要る)")
     parser.add_argument("--vertical", help="縦書きの vmtx・GSUB・BASE を引き継ぐ日本語の元のフォント (fonts/NotoSansJP-Thin.otf)")
     parser.add_argument("--base-table", help="BASE を取る元のフォント (既定は --vertical のもの。韓国語の組を入れるときは fonts/NotoSansKR-Thin.otf)")
+    parser.add_argument("--metrics", help="行の高さを決めるフォント (fonts/NotoSans-Thin.ttf,fonts/NotoSansThai-Thin.ttf のようにコンマで。文字ごとのファミリー)")
     args = parser.parse_args()
     if args.family:
         FAMILY = args.family  # 読むのは親のプロセスだけ (名前のテーブル・可変フォントの型)。multiprocessing の子は読まない
+    if args.metrics:
+        set_metrics([TTFont(path, lazy=True) for path in args.metrics.split(",")])
     base = Path(args.base)
     # latin_codes: 縦書きで英字と同じに扱う字 (英字の組と字数の少ないアルファベットの組)。english_codes: 英字の組の字 (英字の元のフォントの
     # 規則を引き継ぐ相手)。alphabet_keys: 字数の少ないアルファベットの組の字と、cmap にない字形の名前
@@ -1005,8 +1022,8 @@ def main():
             latin_codes |= set(data)
         if name.startswith("latin"):
             english_codes |= set(data)
-        if name == "alphabets":
-            alphabet_keys = set(data)
+        if name == "alphabets" or name.startswith("alpha-"):
+            alphabet_keys |= set(data)
     wanted = None
     if args.only:
         wanted = {ord(c) for c in Path(args.only).read_text(encoding="utf-8") if c not in "\r\n"}
@@ -1018,7 +1035,7 @@ def main():
                                           ("Noto Sans", args.noto_latin, args.noto_latin_list, ("l", "-"))):
         if path:
             name = TTFont(path, lazy=True)["name"].getDebugName(16) or TTFont(path, lazy=True)["name"].getDebugName(1) or name
-            codes = listed(list_path)
+            codes = [c for one in list_path.split(",") for c in listed(one)]  # 一覧はコンマで複数渡せる (文字ごとのファミリーの英字の記号の組)
             if wanted is not None:
                 codes = [c for c in codes if c in wanted]
             # その字の縦の字形 (cmap にない字形) も、Noto の縦の字形のまま
@@ -1056,8 +1073,10 @@ def main():
                 notes.append(f"{tag} {len(codes)}+{len(forms)}+{len(shared)} marks")
                 notice = font["name"].getDebugName(0).rstrip(".") + "."
                 if notice not in COPYRIGHTS:
-                    COPYRIGHTS.insert(-1, notice)  # 読むのは親のプロセスだけ (名前のテーブル)
+                    COPYRIGHTS.append(notice)  # 読むのは親のプロセスだけ (名前のテーブル)
             kern_note += f", all features of {', '.join(notes)}"
+    if any(not name.startswith(PROPORTIONAL_SETS) for name in args.sets.split(",")):
+        COPYRIGHTS.append(ADOBE_COPYRIGHT)  # CJK の組 (Source Han Sans から作った Noto Sans JP など) がある
     layout, layout_note = None, ""
     if args.vertical:
         keys = set(glyphs) | set(noto_codes)

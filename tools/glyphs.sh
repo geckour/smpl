@@ -1,6 +1,7 @@
 #!/bin/bash
-# 中心線を書き出す: 英字の組 (Noto Sans Thin)・字数の少ないアルファベット (Noto Sans Hebrew・Armenian・Georgian・Cherokee・Ethiopic Thin。
-# 12-10 から)・地域ごとのファミリー (JP・KR・SC・TC・HK。12-09 から Noto と同じ分け方) の字と縦書きの字形を、
+# 中心線を書き出す: 英字の組 (Noto Sans Thin)・英字の記号の組 (同じ。12-10 から)・字数の少ないアルファベット (Noto Sans Hebrew・Armenian・
+# Georgian・Cherokee・Ethiopic Thin。12-10 から)・文字ごとのファミリー (Noto Sans Thai・Thai Looped・Lao・Lao Looped Thin。12-10 から)・
+# 地域ごとのファミリー (JP・KR・SC・TC・HK。12-09 から Noto と同じ分け方) の字と縦書きの字形を、
 # 許容 6% で (字ごとの許容は tools/tolerances.tsv)。
 # 出力は build/。比べる見本のために、英字の組とかなを許容 3%・2% でも書き出す
 # 使い方: リポジトリのどこからでも bash tools/glyphs.sh (Python は PYTHON で変えられる。既定は ~/.venvs/plabo の Python)
@@ -18,18 +19,28 @@ run() { kotlin -J-Xmx6g -J-Djava.awt.headless=true -cp $O/glyph-tool FontGlyphsK
 # --rethin: 細線化で線が消えた・端が削れた字を、1 画素太らせて細線化し直す (12-09。英字の ⸌ ⸜ など。CJK の組も、あなたの「a」で
 # × ※ 矢印などのために当てる)
 run $N/NotoSans-Thin.ttf $O/latin-chars.txt 6 $O/latin.txt $F/tolerances.tsv 3 --rethin
-# 字数の少ないアルファベット (12-10 のあなたの「どちらもおすすめの形で進めてください」。5 つのファミリーに共通の組 alphabets.txt):
-# 字と、置き換えで届く cmap にない字形 (charsets.py が alpha-<文字>-forms-glyphs.txt に書く) を、英字の組と同じ設定で
-for A in Hebrew Armenian Georgian Cherokee Ethiopic; do
-  a=$(echo $A | tr A-Z a-z)
-  run $N/NotoSans$A-Thin.ttf $O/alpha-$a-chars.txt 6 $O/alpha-$a.txt $F/tolerances.tsv 3 --rethin
+# 英字の記号の組 (12-10 から。文字ごとのファミリーにだけ入れる。英字の組と同じ設定)
+run $N/NotoSans-Thin.ttf $O/latinshared-chars.txt 6 $O/latinshared.txt $F/tolerances.tsv 3 --rethin
+# GSUB・GPOS を全部引き継ぐ文字: 字 (alpha-<文字>.txt) と、置き換えで届く cmap にない字形 (charsets.py が alpha-<文字>-forms-glyphs.txt に
+# 書く。alpha-<文字>-forms.txt) を、英字の組と同じ設定で
+alphabet() {
+  a=$(echo $1 | tr A-Z a-z)
+  run $N/NotoSans$1-Thin.ttf $O/alpha-$a-chars.txt 6 $O/alpha-$a.txt $F/tolerances.tsv 3 --rethin
   if [ -s $O/alpha-$a-forms-glyphs.txt ]; then
-    run $N/NotoSans$A-Thin.ttf $O/alpha-$a-forms-glyphs.txt 6 $O/alpha-$a-forms.txt $F/tolerances.tsv 3 --rethin --glyphs
+    run $N/NotoSans$1-Thin.ttf $O/alpha-$a-forms-glyphs.txt 6 $O/alpha-$a-forms.txt $F/tolerances.tsv 3 --rethin --glyphs
   else
     : > $O/alpha-$a-forms.txt
   fi
+}
+# 字数の少ないアルファベット (12-10 のあなたの「どちらもおすすめの形で進めてください」。5 つのファミリーに共通の組 alphabets.txt)
+for A in Hebrew Armenian Georgian Cherokee Ethiopic; do
+  alphabet $A
 done
 cat $O/alpha-{hebrew,armenian,georgian,cherokee,ethiopic}{,-forms}.txt > $O/alphabets.txt
+# 文字ごとのファミリー (12-10 から。英字 + その文字。build_font.py は alpha-<文字>・alpha-<文字>-forms の組で読む。tools/alphabets.py の FAMILIES)
+for A in Thai ThaiLooped Lao LaoLooped; do
+  alphabet $A
+done
 # 地域ごとのファミリー (12-09 のあなたの「1: c」「Noto の分け方を踏襲したいです」): <地域>.txt = Noto Sans <地域> Thin の字 (KR はハングルを除く)・
 # <地域>vert.txt = 縦書きの、cmap にない縦の字形 (縦組み用のかな・右上に寄せた小書きのかな・回した ー 〜 など。charsets.py が
 # <地域>vert-glyphs.txt に書く) を字形の番号で (--glyphs)。許容は元の字のもの

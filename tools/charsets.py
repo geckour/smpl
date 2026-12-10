@@ -7,6 +7,9 @@
 #           - Noto Sans Thin の cmap にある結合文字 (Mn・Mc・Me)。Noto Sans JP にもある ◌̀ ◌́ ◌̄ ◌̇ ◌̌ (U+0300 0301 0304 0307 030C) の
 #             5 字も、英字の記号の位置合わせ (mark・mkmk) が効くよう、こちらに入れる (12-09 のあなたの「a」)。注音符号の声調を縦書きで
 #             この 5 字に置き換える 3 組 (ˇ → ◌̌ など) は、置き換え先が英字の組になるので入らない
+#   latinshared = 英字の記号の組 (12-10 から。文字ごとのファミリー (英字 + タイなど。CJK の組がない) にだけ入れる): latin に入れず日本語の
+#           側に任せた、Noto Sans JP にもある Noto Sans Thin の字 (“ ” … × – — など)。制御・書式の字と、alphabets.OWN_BASES (NBSP・◌。
+#           その文字のフォントのものを使う) は除く。97 字
 #   kana = ひらがな・カタカナと、かなの文で使う記号 (試作の見本と、許容を比べる見本に使う)
 #   ファミリーごとの字 (12-09 から Noto と同じく地域ごとのファミリー。あなたの「1: c」「Noto の分け方を踏襲したいです」):
 #   jp・kr・sc・tc・hk = Noto Sans JP・KR・SC・TC・HK Thin の cmap にある字のうち、制御文字と ASCII を除いた全部。ただし kr はハングル
@@ -19,7 +22,8 @@
 #           より小さい。ふつうのかななど) は入れない (縦組みでも横の字形のまま。12-09 のあなたの「a」)
 #   alpha-<文字>-chars.txt・alpha-<文字>-forms-glyphs.txt = 字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・
 #           エチオピア。5 つのファミリーに共通の組 alphabets。12-10 から) の字と、置き換えで届く cmap にない字形 (形は <ファミリー>vert-glyphs.txt と
-#           同じ。名前は「文字のタグ.元の名前」)。選び方は alphabets.py
+#           同じ。名前は「文字のタグ.元の名前」)。選び方は alphabets.py。文字ごとのファミリー (タイ・ラオなど。alphabets.FAMILIES。12-10 から) も
+#           同じ形で書く (字は英字の組と英字の記号の組を除いたもの。ファミリーごとに別々に選ぶ)
 import sys
 import unicodedata
 from pathlib import Path
@@ -83,7 +87,10 @@ for region in FAMILIES:
         "".join(f"{gid}\t{name}\t{code:04X}\n" for name, (gid, code) in sorted(vert.items(), key=lambda v: v[1][1])), encoding="utf-8")
     report.append(f"{region.lower()}vert {len(vert)}")
 latin_font = TTFont(fonts / "NotoSans-Thin.ttf")
-for name, codes in alphabets.chars(fonts, latin_codes | family_codes).items():
+
+
+def write_alphabet(name, codes):
+    """GSUB・GPOS を全部引き継ぐ文字の字と、置き換えで届く cmap にない字形を書く"""
     path = alphabets.font_path(fonts, name)
     font = TTFont(path)
     tag = alphabets.script_tag(font)
@@ -92,5 +99,16 @@ for name, codes in alphabets.chars(fonts, latin_codes | family_codes).items():
     (out / f"alpha-{name.lower()}-chars.txt").write_text("".join(chr(c) for c in codes), encoding="utf-8")
     (out / f"alpha-{name.lower()}-forms-glyphs.txt").write_text(
         "".join(f"{gid}\t{tag}.{glyph}\t{code:04X}\n" for glyph, (gid, code) in found.items()), encoding="utf-8")
-    report.append(f"{tag} {len(codes)} + {len(found)} forms")
+    report.append(f"{name.lower()} {len(codes)} + {len(found)} forms")
+
+
+for name, codes in alphabets.chars(fonts, latin_codes | family_codes).items():
+    write_alphabet(name, codes)
+# 英字の記号の組と、文字ごとのファミリー (12-10 から)
+latinshared = [chr(c) for c in sorted(latin_cmap) if c in cmap and c not in latin_codes and c not in alphabets.OWN_BASES
+               and unicodedata.category(chr(c)) not in ("Cc", "Cf", "Cs")]
+(out / "latinshared-chars.txt").write_text("".join(latinshared), encoding="utf-8")
+report.append(f"latinshared {len(latinshared)}")
+for name in alphabets.FAMILIES:
+    write_alphabet(name, alphabets.family_chars(fonts, name, latin_codes | {ord(c) for c in latinshared}))
 print(", ".join(report))

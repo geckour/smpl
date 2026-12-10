@@ -1,15 +1,18 @@
-# 字数の少ないアルファベット (alphabets.py) の GSUB・GPOS の検査: 同じ文を、元のフォント (fonts/NotoSans<文字>-Thin.ttf) と組み立てた
+# 字数の少ないアルファベットと文字ごとのファミリーの文字 (alphabets.py) の GSUB・GPOS の検査: 同じ文を、元のフォント (fonts/NotoSans<文字>-Thin.ttf) と組み立てた
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
-#       既定で入らない feature (ss01・case など) を入れた字の並び
+#       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
-#             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか)
+#             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
 #                 中心線のデータの送り幅) / 2)、英字の組と重なる結合文字は元と形の位置がずれている (alphabets.shared_marks) ので、
-#                 その分を足して比べる。ただし、元のフォントでもこのフォントでも付けていない記号 (どちらも dx・dy が 0。句読点の後ろの
+#                 その分を足して比べる。記号 (送り 0) は切れ目の中の直前の送り幅のある字から、切れ目の中のほかの送り幅のある字は規則が
+#                 足したずらしだけを比べる (12-10 から)。ただし、元のフォントでもこのフォントでも付けていない記号 (どちらも dx・dy が 0。句読点の後ろの
 #                 記号など。字の送りの後ろに置かれるだけで、このフォントでは送り幅を広げた分ずれる。英字の組の付かない記号と同じ) は良しとする
 #   食い違いが LIMIT 単位を超える行があれば、終了コード 1
-# 使い方: ~/.venvs/plabo/bin/python -I tools/check_layout.py build PlaboLineDraftJP-Regular.ttf …
+#   文字ごとのファミリー (タイ・ラオなど。12-10 から) は --alphabets=Thai のように、そのファミリーの文字を渡す (既定は字数の少ないアルファベットの 5 つ)
+# 使い方: ~/.venvs/plabo/bin/python -I tools/check_layout.py build PlaboLineDraftJP-Regular.ttf … [--alphabets=Thai]
 import json
 import subprocess
 import sys
@@ -28,11 +31,18 @@ LIMIT = 1  # 単位 (1 em = 1000)。可変フォントを切り出すときの�
 DEFAULT_FEATURES = {"ccmp", "locl", "rlig", "liga", "clig", "calt", "kern", "mark", "mkmk", "dist", "abvm", "blwm", "curs"}
 
 
-def shape(font_path, lines, features=None):
-    """lines を 1 行ずつ組んだ結果 (行ごとに [{g, cl, dx, dy, ax, ay}])"""
+# OpenType の script のタグ → HarfBuzz に渡す ISO 15924 の名前 (ここにないものは、タグの頭を大文字にしたもの)
+ISO_SCRIPTS = {"lao ": "Laoo"}
+
+
+def shape(font_path, lines, features=None, script=None):
+    """lines を 1 行ずつ組んだ結果 (行ごとに [{g, cl, dx, dy, ax, ay}])。script: 行をその文字の文として組む (OpenType のタグ。12-10 から。
+    HarfBuzz は行の最初の字から文字を決めるので、輪のあるラオ文字のフォントにあるタイ文字 ๏ ๛ が先に来る行は、タイ文字の文として組まれ、
+    このフォントにない文字なので DFLT の規則に落ちる。実際の文は、アプリが文字ごとに区切ってから組む)"""
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt", delete=False) as f:
         f.write("\n".join(lines) + "\n")
-    command = ["hb-shape", "--output-format=json", f"--text-file={f.name}"] + ([f"--features={features}"] if features else []) + [str(font_path)]
+    command = ["hb-shape", "--output-format=json", f"--text-file={f.name}"] + ([f"--features={features}"] if features else []) + \
+        ([f"--script={ISO_SCRIPTS.get(script, script.strip().title())}"] if script else []) + [str(font_path)]
     output = subprocess.run(command, capture_output=True, text=True, check=True).stdout.splitlines()
     Path(f.name).unlink()
     if len(output) != len(lines):
@@ -53,7 +63,10 @@ def cases(source: TTFont, codes, shared):
     """[(文の行, feature)]"""
     marks = [c for c in list(codes) + list(shared) if unicodedata.category(chr(c)).startswith("M")]
     bases = [c for c in codes if not unicodedata.category(chr(c)).startswith("M")]
-    lines = [chr(b) for b in bases] + [chr(b) + chr(m) for b in bases for m in marks]
+    # 英字の組と重なる結合文字を、文字の決まらない字 (◌・NBSP・記号。字の分類が L でないもの) に付けた行は比べない (12-10): その文は DFLT の
+    # 規則で組まれ、このフォントの DFLT では英字の組の feature を先に使う (merge_layout) ので、元のフォントの付け方にならない (輪のあるタイの ◌̃)
+    lines = [chr(b) for b in bases] + [chr(b) + chr(m) for b in bases for m in marks
+                                       if not (m in shared and not unicodedata.category(chr(b)).startswith("L"))]
     lines += ["".join(chr(a) + chr(b) for b in bases) for a in bases]
     result = [(lines, None)]
     tags = sorted({r.FeatureTag for r in source["GSUB"].table.FeatureList.FeatureRecord}) if "GSUB" in source else []
@@ -64,36 +77,45 @@ def cases(source: TTFont, codes, shared):
 
 
 def main():
-    base, names = Path(sys.argv[1]), sys.argv[2:]
-    data = {**bf.read(base / "latin.txt", latin=True), **bf.read(base / "alphabets.txt", latin=True)}
+    script_names = alphabets.NAMES
+    for arg in [a for a in sys.argv if a.startswith("--alphabets=")]:
+        script_names = tuple(arg.split("=", 1)[1].split(","))
+    argv = [a for a in sys.argv if not a.startswith("--alphabets=")]
+    base, names = Path(argv[1]), argv[2:]
+    data = {}
+    for name in ("latin", "latinshared") + tuple(f"alpha-{n.lower()}{part}" for n in script_names for part in ("", "-forms")):
+        if (base / f"{name}.txt").exists():
+            data.update(bf.read(base / f"{name}.txt", latin=True))
     data_advance = {bf.glyph_name(key): value[0] for key, value in data.items()}
     reference = TTFont(FONTS / "NotoSans-Thin.ttf")
     latin_codes = {ord(c) for c in (base / "latin-chars.txt").read_text(encoding="utf-8")}
     scripts = []  # (文字の名前, 元のフォントのパス, 元のフォント, 名前の付け替え, 結合文字のずれ (このフォントの名前), 組む文)
-    for name in alphabets.NAMES:
+    for name in script_names:
         path = alphabets.font_path(FONTS, name)
         source = TTFont(path)
         tag, cmap = alphabets.script_tag(source), source.getBestCmap()
         codes = [ord(c) for c in (base / f"alpha-{name.lower()}-chars.txt").read_text(encoding="utf-8")]
         shared = alphabets.shared_marks(source, reference, latin_codes)
         rename = {cmap[c]: bf.glyph_name(c) for c in codes + list(shared)}
+        if 0x20 in cmap:  # HarfBuzz は、見えない字 (CGJ など) を空白の字形で置く (12-10。輪のあるラオ文字のフォントの ͏)
+            rename.setdefault(cmap[0x20], bf.glyph_name(0x20))
         for line in (base / f"alpha-{name.lower()}-forms-glyphs.txt").read_text(encoding="utf-8").splitlines():
             ours = line.split("\t")[1]
             rename[ours[len(tag) + 1:]] = ours
         moves = {bf.glyph_name(c): delta for c, delta in shared.items()}
-        expected = [(lines, features, shape(path, lines, features)) for lines, features in cases(source, codes, shared)]
-        scripts.append((name, source, rename, moves, expected))
+        expected = [(lines, features, shape(path, lines, features, tag)) for lines, features in cases(source, codes, shared)]
+        scripts.append((name, source, rename, moves, expected, tag))
     failed = False
     for font_name in names:
         font = TTFont(base / font_name)
         hmtx = font["hmtx"]
         shift = {g: (hmtx[g][0] - data_advance[g]) / 2 for g in font.getGlyphOrder() if g in data_advance}
         report = []
-        for name, source, rename, moves, expected in scripts:
+        for name, source, rename, moves, expected, tag in scripts:
             src_hmtx = source["hmtx"]
             sequence, advance, placement, glyph_count, examples = 0, 0, 0, 0, []
             for lines, features, src_runs in expected:
-                runs = shape(base / font_name, lines, features)
+                runs = shape(base / font_name, lines, features, tag)
                 for text, src, got in zip(lines, src_runs, runs):
                     mapped = [rename.get(g["g"], "?" + g["g"]) for g in src]
                     if mapped != [g["g"] for g in got] or [g["cl"] for g in src] != [g["cl"] for g in got]:
@@ -104,7 +126,8 @@ def main():
                     glyph_count += len(got)
                     src_pos, got_pos = positions(src), positions(got)
                     for s, g in zip(src, got):
-                        if abs((g["ax"] - s["ax"]) - (hmtx[g["g"]][0] - src_hmtx[s["g"]][0])) > LIMIT:
+                        # 送りがどちらも 0 の字は比べない (HarfBuzz が見えない字を送り 0 の空白の字形で置く。12-10。輪のあるラオ文字の ͏)
+                        if (s["ax"] or g["ax"]) and abs((g["ax"] - s["ax"]) - (hmtx[g["g"]][0] - src_hmtx[s["g"]][0])) > LIMIT:
                             advance += 1
                             if len(examples) < 8:
                                 examples.append(f"advance {text[:6]}: {g['g']} {g['ax']} vs {s['ax']}")
@@ -115,15 +138,22 @@ def main():
                         b = next((i for i in members if src[i]["ax"] != 0), members[0])
                         offset = lambda i: (shift.get(got[i]["g"], 0) + moves.get(got[i]["g"], (0, 0))[0], moves.get(got[i]["g"], (0, 0))[1])  # noqa: E731
                         for i in members:
+                            # 記号 (送り 0) は、切れ目の中の直前の送り幅のある字から測る (12-10。「າຳຳຳ」は 1 つの切れ目になり、ໍ はそれぞれ
+                            # 直前の າ に付く)。直前にない (右から左の文で記号が先に並ぶなど) ときは、切れ目の最初の送り幅のある字から
+                            k = max((j for j in members if j < i and src[j]["ax"] != 0), default=b) if src[i]["ax"] == 0 else b
                             ox, oy = offset(i)
-                            bx, by = offset(b)
-                            dx = (got_pos[i][0] + ox - got_pos[b][0] - bx) - (src_pos[i][0] - src_pos[b][0])
-                            dy = (got_pos[i][1] + oy - got_pos[b][1] - by) - (src_pos[i][1] - src_pos[b][1])
+                            bx, by = offset(k)
+                            dx = (got_pos[i][0] + ox - got_pos[k][0] - bx) - (src_pos[i][0] - src_pos[k][0])
+                            dy = (got_pos[i][1] + oy - got_pos[k][1] - by) - (src_pos[i][1] - src_pos[k][1])
+                            if i != b and src[i]["ax"] != 0:
+                                # 切れ目の中の送り幅のある字 (タイの ำ を分けた า・ラオの ຺ など。12-10): 土台の字に付けず、ペンの位置に並ぶので、
+                                # 間の字の送り幅を広げた分だけ離れる (送りは上で見ている)。規則が足したずらしだけを比べる
+                                dx, dy = got[i]["dx"] - src[i]["dx"], got[i]["dy"] - src[i]["dy"]
                             unattached = i != b and src[i]["ax"] == 0 and not (src[i]["dx"] or src[i]["dy"] or got[i]["dx"] or got[i]["dy"])
                             if max(abs(dx), abs(dy)) > LIMIT and not unattached:
                                 placement += 1
                                 if len(examples) < 8:
-                                    examples.append(f"place {text[:6]}: {got[i]['g']} on {got[b]['g']} off by ({dx:.0f}, {dy:.0f})")
+                                    examples.append(f"place {text[:6]}: {got[i]['g']} on {got[k]['g']} off by ({dx:.0f}, {dy:.0f})")
             lines_total = sum(len(lines) for lines, _, _ in expected)
             failed |= bool(sequence or advance or placement)
             report.append(f"{name} {lines_total} lines/{glyph_count} glyphs: sequence {sequence}, advance {advance}, placement {placement}"

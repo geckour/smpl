@@ -1,7 +1,7 @@
 # 英字の記号の位置合わせ (GPOS の mark・mkmk) の検査: 土台の字と記号の組ごとに「土台のアンカー - 記号のアンカー」を求め、元の Noto Sans Thin
 # の値に、字のずらし分の差を足したものと同じかを見る。英字は太さに応じて送り幅を足し、字を右へ (足した分の半分) ずらしているので、
 # アンカーも同じだけずれていないと、記号が左に寄る (Regular で 17・Bold で 37 単位)。ずらし分は「フォントの送り幅 - 中心線のデータの
-# 送り幅」の半分 (中心線のデータは build/latin.txt)。記号を土台に付ける・合字に付ける (最初の部分)・記号に付ける、の 3 つを見る。
+# 送り幅」の半分 (中心線のデータは build/latin.txt と、あれば英字の記号の組の latinshared.txt)。記号を土台に付ける・合字に付ける (最初の部分)・記号に付ける、の 3 つを見る。
 # 各サブテーブルの記号の組 (class) は、コードポイントのいちばん小さい記号で代表させる。可変フォントは instance_font.py で切り出したものを渡す
 # (切り出しの丸めで 1 単位ずれうる)。ずれが LIMIT 単位を超える組があれば、終了コード 1。
 # 使い方: ~/.venvs/plabo/bin/python -I tools/check_marks.py build PlaboLineDraftJP-Regular.ttf …
@@ -71,6 +71,8 @@ def offsets(font):
 def main():
     base, names = Path(sys.argv[1]), sys.argv[2:]
     data = bf.read(base / "latin.txt", latin=True)  # 中心線のデータの送り幅 (フォントの単位)
+    if (base / "latinshared.txt").exists():  # 英字の記号の組 (文字ごとのファミリーに入れる。12-10 から)
+        data.update(bf.read(base / "latinshared.txt", latin=True))
     expected = offsets(TTFont(REFERENCE))
     failed = False
     for name in names:

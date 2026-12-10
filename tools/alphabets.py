@@ -8,6 +8,12 @@
 #     エチオピアの数字のつながる形・アルメニアの合字)。このフォントでの名前は「文字のタグ.元の名前」(cher.uni13A0.alt など)
 #   - 英字の組と重なる結合文字 (◌́ など。英字の組の字形で入る): 元のフォントの字形が位置のずれだけ違うものは、その文字の記号の位置合わせ
 #     (GPOS) も引き継ぎ、記号のアンカーをずれの分だけ動かして、元のフォントと同じ所に付ける (shared_marks)。形が違うものは引き継がない
+# 文字ごとのファミリー (12-10 から。あなたの「1: a」「2: a」= 日本語より選べるフォントが少ない文字を易しい順に、文字ごとに別のファミリー
+# (英字 + その文字) で足す、と「c で進めてください」= タイ・ラオは輪のない形と輪のある形を別のファミリーにする): FAMILIES の文字を、
+# Noto Sans <文字> Thin から、字数の少ないアルファベットと同じ作り (GSUB・GPOS を全部引き継ぐ) で作る。
+#   - 字 (family_chars): 元のフォントの cmap の字のうち、ASCII・制御・書式の字と、英字の組 (latin) と英字の記号の組 (latinshared) にある字を
+#     除いたもの。◌ と NBSP は、その文字の記号を見せる土台なので、英字の記号の組に入れず、その文字のフォントのものを使う (OWN_BASES。12-10 の
+#     私の判断。輪のない形の ◌ は Noto Sans と同じ字形・輪のある形の ◌ は大きさの違う別の形)
 from pathlib import Path
 
 import unicodedata
@@ -16,6 +22,8 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont
 
 NAMES = ("Hebrew", "Armenian", "Georgian", "Cherokee", "Ethiopic")  # この順に、前のフォントの字が勝つ
+FAMILIES = ("Thai", "ThaiLooped", "Lao", "LaoLooped")  # 文字ごとのファミリー (英字 + その文字。tools/all.sh の SCRIPT_FAMILIES と同じ)
+OWN_BASES = (0x00A0, 0x25CC)  # 文字ごとのファミリーで、その文字のフォントのものを使う字 (NBSP・◌)
 SKIPPED = ("Cc", "Cf", "Cs")
 SAME_SIZE = 1  # 重なる結合文字の外枠の大きさの差がこれ以下なら、位置のずれだけとみなす (単位。1 em = 1000)
 
@@ -42,6 +50,12 @@ def chars(fonts, taken) -> dict:
         result[name] = [c for c in sorted(cmap) if not 0x20 <= c <= 0x7E and unicodedata.category(chr(c)) not in SKIPPED and c not in taken]
         taken |= set(result[name])
     return result
+
+
+def family_chars(fonts, name, taken) -> list:
+    """文字ごとのファミリーの字 (コードポイント)。taken: 英字の組と英字の記号の組の字 (除く)"""
+    cmap = TTFont(font_path(fonts, name), lazy=True).getBestCmap()
+    return [c for c in sorted(cmap) if not 0x20 <= c <= 0x7E and unicodedata.category(chr(c)) not in SKIPPED and c not in set(taken)]
 
 
 def _bounds(font: TTFont, glyph: str):
@@ -94,8 +108,8 @@ def _sources(font: TTFont) -> dict:
     for lookup in font["GSUB"].table.LookupList.Lookup if "GSUB" in font else []:
         for sub in lookup.SubTable:
             sub = getattr(sub, "ExtSubTable", sub)
-            if hasattr(sub, "mapping"):
-                pairs = [(o, i) for i, o in sub.mapping.items()]
+            if hasattr(sub, "mapping"):  # 1 対 1 (字形の名前) と 1 対多 (名前の並び。タイの ำ → ํ า など)
+                pairs = [(o, i) for i, outs in sub.mapping.items() for o in ([outs] if isinstance(outs, str) else outs)]
             elif hasattr(sub, "alternates"):
                 pairs = [(o, i) for i, outs in sub.alternates.items() for o in outs]
             elif hasattr(sub, "ligatures"):
