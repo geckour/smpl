@@ -17,6 +17,8 @@ import kotlin.math.roundToInt
 // at the usual tolerance (a tilde turns into a slanted stroke and reads as an acute).
 // With --rings=<tolerance>, a ring (a closed line) that simplifying leaves with less than RING_KEPT of its area is simplified again
 // at that tolerance (the small flat circles of Hangul, such as the ㅇ under ㅗ, turn into flat triangles and lozenges).
+// With --hollow-open=<px>, only the parts thicker than that opening are hollowed (default HOLLOW_OPEN), and with --rings-hollowed,
+// --rings applies only to the rings around the hollowed parts, also when they hang at one junction (the balls of Gujarati).
 // Each line of the output: the code point in hex, a tab, then "advance|polyline;polyline;…" in DATA_UNITS per em (a polyline being
 // "x,y x,y …" with a leading @ when it is closed; the origin is the left end of the baseline, y upwards).
 // With --glyphs, the second file lists glyphs by number instead (lines of "<glyph number><tab><name><tab><code point of the
@@ -40,6 +42,13 @@ fun main(args: Array<String>) {
     val optional = args.drop(4).filter { !it.startsWith("--") }
     val rethin = "--rethin" in args
     val ringTolerance = args.firstOrNull { it.startsWith("--rings=") }?.substringAfter("=")?.toFloat()
+    // --hollow-open=<px>: how thick a part must be to be hollowed (the radius of the opening; default HOLLOW_OPEN). Gujarati (12-10):
+    // 15 hollows the balls at the ends and joints of its strokes (36-44 px) and leaves the nukta dots (about 28 px)
+    // --rings-hollowed: draw again (--rings) only the rings around the parts that hollowing takes out, and also such loops that hang at one junction
+    // (a line that starts and ends at the same point: the ring of a ball at the end of a stroke). Gujarati (12-10): the rings of its
+    // balls are small and fold into a line at 6 %, and the other rings of the glyphs that share their characters stay as they are
+    val ringsHollowed = "--rings-hollowed" in args
+    val hollowOpen = args.firstOrNull { it.startsWith("--hollow-open=") }?.substringAfter("=")?.toInt() ?: HOLLOW_OPEN
     // lines of the overrides: "<character><tab><tolerance>[<tab>hollow]"; "hollow" hollows out the filled parts (see hollowed)
     val rows = if (optional.isNotEmpty() && optional[0] != "-") File(optional[0]).readLines().filter { it.isNotBlank() && !it.startsWith("#") }
         .map { line -> line.split('\t') } else emptyList()
@@ -68,7 +77,10 @@ fun main(args: Array<String>) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF)
         g.color = Color.WHITE; g.translate(pad - box.x, pad - box.y); g.fill(shape); g.dispose()
         val rendered = Array(image.height) { y -> BooleanArray(image.width) { x -> image.raster.getSample(x, y, 0) > 127 } }
-        val filled = if (codePoint in hollow) hollowed(rendered) else rendered
+        // the parts that hollowing takes out (with --rings-hollowed, only the rings around them are drawn again)
+        val inner = if (codePoint in hollow) hollowInner(rendered, hollowOpen) else null
+        val filled = if (inner != null) Array(rendered.size) { y -> BooleanArray(rendered[0].size) { x -> rendered[y][x] && !inner[y][x] } } else rendered
+        val holes = inner?.let { m -> m.indices.flatMap { y -> m[y].indices.filter { x -> m[y][x] }.map { x -> (x + 0.5f) to (y + 0.5f) } } } ?: emptyList()
         var skeleton = thinned(filled)
         // The thinning (Zhang–Suen) can wipe out a stroke that becomes a diagonal two pixels thick (⸌ kept 14 of 3,967 pixels; × of
         // Noto Sans JP lost 72 %) and cuts the ends of some diagonal strokes short (く, 辶). With --rethin, when much of the shape is left
@@ -92,15 +104,26 @@ fun main(args: Array<String>) {
         val traces = tracesOf(skeleton, SPUR * RASTER_EM, DOT * RASTER_EM) + vanished.map { dotAt(it, DOT * RASTER_EM) }
         for ((index, trace) in traces.withIndex()) {
             val own = if (markTolerance != null && !trace.dot && isMark(traces, index)) minOf(limit, markTolerance) else limit
+            val rings = ringTolerance != null && (!ringsHollowed || holes.any { inside(trace.points, it) })
             val kept = when {
                 trace.dot -> trace.points
+                ringsHollowed && rings && trace.points.size > 3 && kotlin.math.abs(trace.points.first().first - trace.points.last().first) +
+                    kotlin.math.abs(trace.points.first().second - trace.points.last().second) <= 4 -> {  // ends within 4 px: a loop at a junction
+                    val line = thin(trace.points, own / 100f * RASTER_EM)
+                    val whole = area(trace.points)
+                    if (own > ringTolerance!! && whole > 0f && area(line) < RING_KEPT * whole) {
+                        val again = thin(trace.points, ringTolerance / 100f * RASTER_EM)
+                        if (again != line) redrawn += label
+                        again
+                    } else line
+                }
                 trace.closed -> {
                     val ring = thinClosed(trace.points, own / 100f * RASTER_EM)
                     // A ring that keeps few points loses much of its area: a lozenge keeps 64 % of an ellipse, a triangle about 40 %,
                     // most pentagons 70-76 % (the share depends on the number of points, not on how flat the ellipse is). Below
                     // RING_KEPT, draw it again at the ring tolerance; most pentagons and the rounder rings stay as they are.
                     val whole = area(trace.points)
-                    if (ringTolerance != null && own > ringTolerance && whole > 0f && area(ring) < RING_KEPT * whole) {
+                    if (rings && own > ringTolerance!! && whole > 0f && area(ring) < RING_KEPT * whole) {
                         val again = thinClosed(trace.points, ringTolerance / 100f * RASTER_EM)
                         if (again != ring) redrawn += label
                         again
@@ -214,9 +237,24 @@ private fun dilate(a: Array<BooleanArray>, r: Int): Array<BooleanArray> {
  * The shape with its filled parts (what survives an opening of [HOLLOW_OPEN] px) hollowed out, leaving a ring [HOLLOW_RING] px wide
  * along their outline, so that the thinning draws a line around them (the head of ᴥ) and the usual centre lines elsewhere.
  */
-fun hollowed(filled: Array<BooleanArray>): Array<BooleanArray> {
-    val inner = erode(dilate(erode(filled, HOLLOW_OPEN), HOLLOW_OPEN), HOLLOW_RING)
+fun hollowed(filled: Array<BooleanArray>, open: Int = HOLLOW_OPEN): Array<BooleanArray> {
+    val inner = hollowInner(filled, open)
     return Array(filled.size) { y -> BooleanArray(filled[0].size) { x -> filled[y][x] && !inner[y][x] } }
+}
+
+/** The parts that [hollowed] takes out: what survives an opening of [open] px, shrunk by [HOLLOW_RING] px */
+fun hollowInner(filled: Array<BooleanArray>, open: Int = HOLLOW_OPEN): Array<BooleanArray> =
+    erode(dilate(erode(filled, open), open), HOLLOW_RING)
+
+/** Whether [p] is inside the polygon of [points] (closed back to the first point; even-odd) */
+fun inside(points: List<P>, p: P): Boolean {
+    var inside = false
+    for (i in points.indices) {
+        val a = points[i]; val b = points[(i + 1) % points.size]
+        if ((a.second > p.second) != (b.second > p.second) &&
+            p.first < (b.first - a.first) * (p.second - a.second) / (b.second - a.second) + a.first) inside = !inside
+    }
+    return inside
 }
 
 /** How large a mark may be: the longer side of its box, in ems (a tilde is about 0.3 em wide; the strokes of letters are longer) */

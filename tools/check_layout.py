@@ -2,7 +2,7 @@
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
 #       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
-#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字とデーヴァナーガリーは、結合子音などの行も足す (EXTRA_LINES。12-10 から)
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
 #             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
@@ -32,7 +32,7 @@ DEFAULT_FEATURES = {"ccmp", "locl", "rlig", "liga", "clig", "calt", "kern", "mar
 
 
 # OpenType の script のタグ → HarfBuzz に渡す ISO 15924 の名前 (ここにないものは、タグの頭を大文字にしたもの)
-ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva"}
+ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva", "gjr2": "Gujr"}
 # その文字だけに足す文 (文字の名前 → 字のコードポイントから行を作る関数)。下の bengali_lines
 EXTRA_LINES = {}
 
@@ -84,26 +84,36 @@ def bengali_lines(codes):
 EXTRA_LINES["Bengali"] = bengali_lines
 
 
-def devanagari_lines(codes):
+def devanagari_lines(codes, offset=0, more_cons=(), more_signs=()):
     """デーヴァナーガリーの結合子音などの文 (12-10 から): 子音 + ् + 子音 の全部・レフ (र् + 子音 + 母音記号)・子音 + ् + र と य・子音 3 つ・
-    結合子音 + 母音記号・子音 + 母音記号・र + ु ू・ZWJ と ZWNJ を挟んだ形 (半分の形・睫毛形の र など)"""
+    結合子音 + 母音記号・子音 + 母音記号・र + ु ू・ZWJ と ZWNJ を挟んだ形 (半分の形・睫毛形の र など)。
+    offset: 同じ並びの文字 (グジャラート文字は 0x180。12-10 から) で、デーヴァナーガリーの字をずらして同じ文を作る。more_cons・more_signs:
+    その文字にしかない子音・記号 (ずらさない)"""
     have = set(codes)
-    cons = [chr(c) for c in list(range(0x0915, 0x093A)) + list(range(0x0958, 0x0960)) if c in have and unicodedata.category(chr(c)) == "Lo"]
-    signs = [chr(c) for c in list(range(0x093E, 0x094D)) + [0x0962, 0x0963, 0x0901, 0x0902, 0x0903] if c in have and c != 0x094D]
-    virama, ra, ya = "\u094D", "\u0930", "\u092F"
+
+    def moved(text):
+        return "".join(chr(ord(c) + offset) if 0x0900 <= ord(c) <= 0x097F else c for c in text)
+
+    cons = [chr(c + offset) for c in list(range(0x0915, 0x093A)) + list(range(0x0958, 0x0960))] + [chr(c) for c in more_cons]
+    cons = [c for c in cons if ord(c) in have and unicodedata.category(c) == "Lo"]
+    signs = [chr(c + offset) for c in list(range(0x093E, 0x094D)) + [0x0962, 0x0963, 0x0901, 0x0902, 0x0903]] + [chr(c) for c in more_signs]
+    signs = [s for s in signs if ord(s) in have and ord(s) != 0x094D + offset]
+    virama, ra, ya = moved("\u094D"), moved("\u0930"), moved("\u092F")
     lines = [a + virama + b for a in cons for b in cons]
-    lines += [ra + virama + c + s for c in cons for s in ("", "\u093F", "\u0940", "\u093E", "\u094B", "\u0902")]
-    lines += [c + virama + ya + s for c in cons for s in ("", "\u093E", "\u0947")]
-    lines += [c + virama + ra + s for c in cons for s in ("", "\u093F", "\u0941", "\u0942", "\u0943")]
-    lines += [a + virama + b + virama + c for a, b in ("कष", "नत", "सत", "जञ", "दध", "दय", "हम", "शच", "षट", "ङक") for c in (ra, ya, "\u0935", "\u092E")]
-    lines += [a + virama + b + s for a, b in ("कष", "जञ", "तत", "दद", "दध", "दव", "हम", "हय", "शर", "टट", "डड", "ठठ") for s in signs]
+    lines += [ra + virama + c + moved(s) for c in cons for s in ("", "\u093F", "\u0940", "\u093E", "\u094B", "\u0902")]
+    lines += [c + virama + ya + moved(s) for c in cons for s in ("", "\u093E", "\u0947")]
+    lines += [c + virama + ra + moved(s) for c in cons for s in ("", "\u093F", "\u0941", "\u0942", "\u0943")]
+    lines += [moved(a + "\u094D" + b + "\u094D") + c for a, b in ("कष", "नत", "सत", "जञ", "दध", "दय", "हम", "शच", "षट", "ङक") for c in (ra, ya, moved("\u0935"), moved("\u092E"))]
+    lines += [moved(a + "\u094D" + b) + s for a, b in ("कष", "जञ", "तत", "दद", "दध", "दव", "हम", "हय", "शर", "टट", "डड", "ठठ") for s in signs]
     lines += [c + s for c in cons for s in signs]
-    lines += [ra + "\u0941", ra + "\u0942", "\u0930\u094D\u200D\u092F", "\u0930\u200D\u094D\u092F", "\u0915\u094D\u200D\u0937",
-              "\u0915\u094D\u200C\u0937", "\u0915\u094D\u200D", "\u0924\u094D\u200D\u0924", "\u0926\u094D\u200C\u0927"]
+    lines += [moved(t) for t in (ra + "\u0941", ra + "\u0942", "\u0930\u094D\u200D\u092F", "\u0930\u200D\u094D\u092F", "\u0915\u094D\u200D\u0937",
+                                 "\u0915\u094D\u200C\u0937", "\u0915\u094D\u200D", "\u0924\u094D\u200D\u0924", "\u0926\u094D\u200C\u0927")]
     return lines
 
 
 EXTRA_LINES["Devanagari"] = devanagari_lines
+# グジャラート文字 (12-10 から): デーヴァナーガリーと同じ文を 0x180 ずらして。ૹ (0AF9) と ૺ〜૿ (0AFA〜0AFF) はグジャラートだけの字
+EXTRA_LINES["Gujarati"] = lambda codes: devanagari_lines(codes, 0x180, (0x0AF9,), range(0x0AFA, 0x0B00))
 
 
 def cases(source: TTFont, codes, shared, name=None):

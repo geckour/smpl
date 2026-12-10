@@ -28,3 +28,33 @@
 # 12-10: 玉が塗りの ¶ と ⁋ は、玉をくり抜いて輪にする (許容はふつうの 6%。あなたの「¶ は C」「3: a」。そのまま線にすると玉が縦線の横の「<」になる)
 ¶	6	hollow
 ⁋	6	hollow
+# 12-10: グジャラート文字の、線の端や付け根の塗りの玉 (直径 75〜100 単位。線は 26) を、くり抜いて小さな輪にする (あなたの「a で進めてください」= 試作 B。
+# そのまま線にすると玉が消え、મ が પ と同じ形になる)。玉のある 172 字形 (置き換えで届く字形を含む) の元の字。glyphs.sh が --hollow-open=15
+# (玉だけをくり抜き、ヌクタの点は残す)・--rings=1 --rings-hollowed (くり抜いてできた小さな輪だけを 1% で引き直す) を付けて書き出す
+અ	6	hollow
+આ	6	hollow
+ઋ	6	hollow
+ઍ	6	hollow
+એ	6	hollow
+ઐ	6	hollow
+ઑ	6	hollow
+ઓ	6	hollow
+ઔ	6	hollow
+ક	6	hollow
+ગ	6	hollow
+ઙ	6	hollow
+ચ	6	hollow
+જ	6	hollow
+દ	6	hollow
+ન	6	hollow
+ફ	6	hollow
+બ	6	hollow
+ભ	6	hollow
+મ	6	hollow
+ર	6	hollow
+શ	6	hollow
+સ	6	hollow
+હ	6	hollow
+ૠ	6	hollow
+૨	6	hollow
+૱	6	hollow

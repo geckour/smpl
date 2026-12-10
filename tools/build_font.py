@@ -6,7 +6,7 @@
 #           「Plabo Line Draft JP」「… KR」「… SC」「… TC」「… HK」にする (all.sh)
 #   --sets: 読むデータ (build/<名前>.txt。read_set)。latin は英字 (送り幅を太さに合わせて広げる)、latinshared は英字の記号の組 (英字と同じ。
 #           12-10 から。文字ごとのファミリーにだけ入れる)、alphabets は字数の少ないアルファベット (英字と同じ。12-10 から)、alpha-<文字>・
-#           alpha-<文字>-forms は文字ごとのファミリーの文字 (タイ・ラオ・ベンガル・デーヴァナーガリーなど。英字と同じ。12-10 から。alpha-bengali…・alpha-devanagari… は、横線の端を
+#           alpha-<文字>-forms は文字ごとのファミリーの文字 (タイ・ラオ・ベンガル・デーヴァナーガリー・グジャラートなど。英字と同じ。12-10 から。alpha-bengali…・alpha-devanagari… は、横線の端を
 #           延ばして隣の字とつなぐ。HEADLINE_SETS)、hangul はハングル (送り幅 920 をどの太さでも
 #           変えない。12-09 のあなたの「1: a」)、ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントから (全角・半角の幅の字は
 #           送り幅を変えない)。同じ字は、前に書いたものが勝つ。ファミリーごとの組は all.sh。CJK の組がなければ、著作権の欄に Adobe の表示を入れない
@@ -572,31 +572,44 @@ def combined_layout(sources) -> dict:
                 layout[tag].table.ensureDecompiled(recurse=True)
         if "GPOS" in layout and source[2]:
             move_anchors(layout["GPOS"], source[2])
-        set_offset = merge_gdef(tables, layout)
+        set_offset, class_offset = merge_gdef(tables, layout)
         for tag in ("GSUB", "GPOS"):
             if tag not in layout:
                 continue
             if tag in tables:
-                merge_layout(tables[tag], layout[tag], set_offset)
+                merge_layout(tables[tag], layout[tag], set_offset, class_offset)
             else:
-                _renumber_lookups(layout[tag].table, 0, set_offset)
+                _renumber_lookups(layout[tag].table, 0, set_offset, class_offset)
                 tables[tag] = layout[tag]
     return tables
 
 
-def merge_gdef(tables, layout) -> int:
-    """layout の GDEF を tables の GDEF に足し、layout の lookup が指す記号の組 (MarkGlyphSetsDef) の番号に足す数を返す。字の分類は
-    足し合わせ (英字の組と重なる結合文字は、どちらも記号)、記号の組と合字のカーソル位置は後ろに足す (カーソル位置の並べ直しは attach_latin_gpos)。
-    記号の付け方のクラス (MarkAttachClassDef) は、どの元のフォントも使っていないので扱わない (あれば止める)"""
+def merge_gdef(tables, layout):
+    """layout の GDEF を tables の GDEF に足し、layout の lookup が指す (記号の組 (MarkGlyphSetsDef) の番号, 記号の付け方のクラス
+    (MarkAttachClassDef) の番号) に足す数を返す。字の分類は足し合わせ (英字の組と重なる結合文字は、どちらも記号)、記号の組と合字の
+    カーソル位置は後ろに足す (カーソル位置の並べ直しは attach_latin_gpos)。記号の付け方のクラス (グジャラート文字が使う。12-10 から) は、
+    前の元のクラスの最大の番号だけずらして足す (同じ字が 2 つの元のクラスにあれば止める)"""
     if "GDEF" not in layout:
-        return 0
+        return 0, 0
     extra = layout["GDEF"].table
-    if getattr(extra, "MarkAttachClassDef", None) and extra.MarkAttachClassDef.classDefs:
-        raise SystemExit("MarkAttachClassDef in a layout source is not supported")
     if "GDEF" not in tables:
         tables["GDEF"] = layout["GDEF"]
-        return 0
+        return 0, 0
     target = tables["GDEF"].table
+    class_offset = 0
+    extra_classes = extra.MarkAttachClassDef.classDefs if getattr(extra, "MarkAttachClassDef", None) else {}
+    if extra_classes:
+        if getattr(target, "MarkAttachClassDef", None) is None:
+            target.MarkAttachClassDef = otTables.ClassDef()
+            target.MarkAttachClassDef.classDefs = {}
+        classes = target.MarkAttachClassDef.classDefs
+        class_offset = max(classes.values(), default=0)
+        for glyph, number in extra_classes.items():
+            if glyph in classes:
+                raise SystemExit(f"{glyph} is in the MarkAttachClassDef of two layout sources")
+            classes[glyph] = number + class_offset
+        if max(classes.values()) > 255:
+            raise SystemExit("too many mark attachment classes")
     if extra.GlyphClassDef:
         if target.GlyphClassDef is None:
             target.GlyphClassDef = extra.GlyphClassDef
@@ -619,7 +632,7 @@ def merge_gdef(tables, layout) -> int:
             target.LigCaretList.Coverage.glyphs = list(target.LigCaretList.Coverage.glyphs) + list(extra.LigCaretList.Coverage.glyphs)
             target.LigCaretList.LigGlyph = list(target.LigCaretList.LigGlyph) + list(extra.LigCaretList.LigGlyph)
             target.LigCaretList.LigGlyphCount = len(target.LigCaretList.LigGlyph)
-    return offset
+    return offset, class_offset
 
 
 def _lookup_records(obj, offset):
@@ -638,11 +651,14 @@ def _lookup_records(obj, offset):
             _lookup_records(value, offset)
 
 
-def _renumber_lookups(table, lookup_offset, set_offset):
-    """足す側の lookup の、ほかの lookup を指す番号と、記号の組 (UseMarkFilteringSet のときの MarkFilteringSet) の番号を付け替える"""
+def _renumber_lookups(table, lookup_offset, set_offset, class_offset=0):
+    """足す側の lookup の、ほかの lookup を指す番号と、記号の組 (UseMarkFilteringSet のときの MarkFilteringSet) と記号の付け方のクラス
+    (フラグの上の 8 ビット。MarkAttachmentType) の番号を付け替える"""
     for lookup in table.LookupList.Lookup:
         if lookup.LookupFlag & 0x0010:
             lookup.MarkFilteringSet += set_offset
+        if class_offset and lookup.LookupFlag & 0xFF00:
+            lookup.LookupFlag = (lookup.LookupFlag & 0x00FF) | (((lookup.LookupFlag >> 8) + class_offset) << 8)
         if lookup_offset:
             for sub in lookup.SubTable:
                 _lookup_records(sub, lookup_offset)
@@ -864,14 +880,14 @@ def _langsyses(script):
     return [langsys for langsys in [script.DefaultLangSys] + [r.LangSys for r in script.LangSysRecord] if langsys is not None]
 
 
-def merge_layout(target, extra, set_offset=0):
+def merge_layout(target, extra, set_offset=0, class_offset=0):
     """GSUB・GPOS の表 extra の lookup・feature・script を target に足す。extra の、ほかの lookup を指す番号 (文脈の置き換え・位置合わせ)・
     記号の組の番号 (set_offset を足す。merge_gdef が返す)・feature の番号を付け替える。同じ文字の script (DFLT) には、既定と言語ごとの
     全部の LangSys に extra の既定の feature を足す (extra の言語ごとの LangSys は、新しい script のものだけ扱う)。
     feature と script は名前の順に並べ直す (同じ名前の feature が 2 つになった LangSys では、HarfBuzz は前のものを使う)"""
     t, e = target.table, extra.table
     lookup_offset, feature_offset = len(t.LookupList.Lookup), len(t.FeatureList.FeatureRecord)
-    _renumber_lookups(e, lookup_offset, set_offset)
+    _renumber_lookups(e, lookup_offset, set_offset, class_offset)
     t.LookupList.Lookup = list(t.LookupList.Lookup) + list(e.LookupList.Lookup)
     for record in e.FeatureList.FeatureRecord:
         record.Feature.LookupListIndex = [i + lookup_offset for i in record.Feature.LookupListIndex]

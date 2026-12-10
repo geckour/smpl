@@ -11,7 +11,7 @@
 # 文字ごとのファミリー (12-10 から。あなたの「1: a」「2: a」= 日本語より選べるフォントが少ない文字を易しい順に、文字ごとに別のファミリー
 # (英字 + その文字) で足す、と「c で進めてください」= タイ・ラオは輪のない形と輪のある形を別のファミリーにする): FAMILIES の文字を、
 # Noto Sans <文字> Thin から、字数の少ないアルファベットと同じ作り (GSUB・GPOS を全部引き継ぐ) で作る。
-#   - 字 (family_chars): 元のフォントの cmap の字のうち、ASCII・制御・書式の字 (ベンガル文字とデーヴァナーガリーの ZWSP・ZWNJ・ZWJ は入れる。FORMAT_CHARS) と、
+#   - 字 (family_chars): 元のフォントの cmap の字のうち、ASCII・制御・書式の字 (ベンガル文字・デーヴァナーガリー・グジャラート文字の ZWSP・ZWNJ・ZWJ は入れる。FORMAT_CHARS) と、
 #     英字の組 (latin) と英字の記号の組 (latinshared) にある字を除いたもの。◌ と NBSP は、その文字の記号を見せる土台なので、英字の記号の組に入れず、その文字のフォントのものを使う (OWN_BASES。12-10 の
 #     私の判断。輪のない形の ◌ は Noto Sans と同じ字形・輪のある形の ◌ は大きさの違う別の形)
 from pathlib import Path
@@ -22,11 +22,11 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont
 
 NAMES = ("Hebrew", "Armenian", "Georgian", "Cherokee", "Ethiopic")  # この順に、前のフォントの字が勝つ
-FAMILIES = ("Thai", "ThaiLooped", "Lao", "LaoLooped", "Bengali", "Devanagari")  # 文字ごとのファミリー (英字 + その文字。tools/all.sh の SCRIPT_FAMILIES と同じ)
+FAMILIES = ("Thai", "ThaiLooped", "Lao", "LaoLooped", "Bengali", "Devanagari", "Gujarati")  # 文字ごとのファミリー (英字 + その文字。tools/all.sh の SCRIPT_FAMILIES と同じ)
 OWN_BASES = (0x00A0, 0x25CC)  # 文字ごとのファミリーで、その文字のフォントのものを使う字 (NBSP・◌)
 # 文字ごとのファミリーで、書式の字 (Cf) のうち入れるもの (元のフォントの cmap にあれば)。ベンガル文字 (12-10 から。私の判断): 元の GSUB がヴェーダの
 # 記号 ᳵ ᳶ とレフの元の位置を ZWSP の字形に置き換え、ZWJ・ZWNJ で形が変わる (ত্‍ → ৎ など)。入れないと組み方が 36 行で元と違った
-FORMAT_CHARS = {"Bengali": (0x200B, 0x200C, 0x200D), "Devanagari": (0x200B, 0x200C, 0x200D)}  # デーヴァナーガリーも 12-10 から (ZWJ がないと睫毛形の र (र्‍य) にならない。3 つはベンガルとそろえた)
+FORMAT_CHARS = {"Bengali": (0x200B, 0x200C, 0x200D), "Devanagari": (0x200B, 0x200C, 0x200D), "Gujarati": (0x200B, 0x200C, 0x200D)}  # デーヴァナーガリーも 12-10 から (ZWJ がないと睫毛形の र (र्‍य) にならない。3 つはベンガルとそろえた)。グジャラートもそろえた
 SKIPPED = ("Cc", "Cf", "Cs")
 SAME_SIZE = 1  # 重なる結合文字の外枠の大きさの差がこれ以下なら、位置のずれだけとみなす (単位。1 em = 1000)
 

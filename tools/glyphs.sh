@@ -1,6 +1,6 @@
 #!/bin/bash
 # 中心線を書き出す: 英字の組 (Noto Sans Thin)・英字の記号の組 (同じ。12-10 から)・字数の少ないアルファベット (Noto Sans Hebrew・Armenian・
-# Georgian・Cherokee・Ethiopic Thin。12-10 から)・文字ごとのファミリー (Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari Thin。12-10 から)・
+# Georgian・Cherokee・Ethiopic Thin。12-10 から)・文字ごとのファミリー (Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati Thin。12-10 から)・
 # 地域ごとのファミリー (JP・KR・SC・TC・HK。12-09 から Noto と同じ分け方) の字と縦書きの字形を、
 # 許容 6% で (字ごとの許容は tools/tolerances.tsv)。
 # 出力は build/。比べる見本のために、英字の組とかなを許容 3%・2% でも書き出す
@@ -23,11 +23,12 @@ run $N/NotoSans-Thin.ttf $O/latin-chars.txt 6 $O/latin.txt $F/tolerances.tsv 3 -
 run $N/NotoSans-Thin.ttf $O/latinshared-chars.txt 6 $O/latinshared.txt $F/tolerances.tsv 3 --rethin
 # GSUB・GPOS を全部引き継ぐ文字: 字 (alpha-<文字>.txt) と、置き換えで届く cmap にない字形 (charsets.py が alpha-<文字>-forms-glyphs.txt に
 # 書く。alpha-<文字>-forms.txt) を、英字の組と同じ設定で
+# 2 つ目から後ろの引数は FontGlyphsKt にそのまま渡す
 alphabet() {
   a=$(echo $1 | tr A-Z a-z)
-  run $N/NotoSans$1-Thin.ttf $O/alpha-$a-chars.txt 6 $O/alpha-$a.txt $F/tolerances.tsv 3 --rethin
+  run $N/NotoSans$1-Thin.ttf $O/alpha-$a-chars.txt 6 $O/alpha-$a.txt $F/tolerances.tsv 3 --rethin "${@:2}"
   if [ -s $O/alpha-$a-forms-glyphs.txt ]; then
-    run $N/NotoSans$1-Thin.ttf $O/alpha-$a-forms-glyphs.txt 6 $O/alpha-$a-forms.txt $F/tolerances.tsv 3 --rethin --glyphs
+    run $N/NotoSans$1-Thin.ttf $O/alpha-$a-forms-glyphs.txt 6 $O/alpha-$a-forms.txt $F/tolerances.tsv 3 --rethin --glyphs "${@:2}"
   else
     : > $O/alpha-$a-forms.txt
   fi
@@ -41,6 +42,9 @@ cat $O/alpha-{hebrew,armenian,georgian,cherokee,ethiopic}{,-forms}.txt > $O/alph
 for A in Thai ThaiLooped Lao LaoLooped Bengali Devanagari; do
   alphabet $A
 done
+# グジャラート文字 (12-10 のあなたの「a で進めてください」= 試作 B): 塗りの玉 (tools/tolerances.tsv の hollow) だけをくり抜き (--hollow-open=15。
+# ヌクタの点は残す)、くり抜いてできた小さな輪だけを 1% で引き直す (--rings=1 --rings-hollowed。6% では輪がつぶれて線になる)
+alphabet Gujarati --hollow-open=15 --rings=1 --rings-hollowed
 # 地域ごとのファミリー (12-09 のあなたの「1: c」「Noto の分け方を踏襲したいです」): <地域>.txt = Noto Sans <地域> Thin の字 (KR はハングルを除く)・
 # <地域>vert.txt = 縦書きの、cmap にない縦の字形 (縦組み用のかな・右上に寄せた小書きのかな・回した ー 〜 など。charsets.py が
 # <地域>vert-glyphs.txt に書く) を字形の番号で (--glyphs)。許容は元の字のもの
