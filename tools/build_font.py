@@ -57,6 +57,7 @@ from fontTools.designspaceLib import DesignSpaceDocument
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
 from fontTools.otlLib.builder import buildStatTable
+from fontTools.pens.basePen import BasePen
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
@@ -118,6 +119,12 @@ HEADLINE_SETS = tuple(HEADLINES)  # 組の名前の頭
 HEADLINE_NEAR = 40  # 字の端からこの内側までにある端を延ばす (ঙ のように、元でも端まで届かない横線は延ばさない)
 HEADLINE_STUB = 5  # 斜めに終わる端 (া শ ে の頭など。元の曲線が縦線へ下りる形) に足す水平の線の長さ (延ばす前)
 HEADLINE_ENDS = {}  # 字 → [(端の点, 延ばす向き (x は ±1), 基点のずらし)]。read_set が入れる (読むのは親のプロセスだけ。仕事には ends で渡す)
+# 延ばすのは、元の Thin の輪郭が、横線の高さ (帯を上下に HEADLINE_REACH_BAND 広げた所) で、その側の送り幅の端から HEADLINE_REACH の内側までに
+# 届く側の端だけ (12-11 から。私の案 a の試作を、あなたの「a で進めてください」で組み込んだ。それまでは字の端から HEADLINE_NEAR の内側の端を
+# 全部延ばしていて、元で 11〜25 内側で止まる ꠷ ꠹ ۦ ࢬ ٨.lf にも、元にない延長が付いていた)
+HEADLINE_REACH = 5
+HEADLINE_REACH_BAND = 20
+_HEADLINE_SOURCES = {}  # 文字 (devanagari など) → (元の Thin, 字形の組, cmap)。headline_reach が読む
 
 
 def read_set(base: Path, name: str):
@@ -128,14 +135,87 @@ def read_set(base: Path, name: str):
     for key, (advance, polylines, proportional) in glyphs.items():
         HEADLINE_ENDS.pop(key, None)
         if name.startswith(HEADLINE_SETS) and advance > 0 and proportional:
-            polylines, ends = headline_ends(advance, polylines, *next(v for k, v in HEADLINES.items() if name.startswith(k)))
+            polylines, ends = headline_ends(advance, polylines, *next(v for k, v in HEADLINES.items() if name.startswith(k)),
+                                            reach=headline_reach(name, key))
             glyphs[key] = (advance, polylines, proportional)
             if ends:
                 HEADLINE_ENDS[key] = ends
     return glyphs
 
 
-def level_headline(advance, polylines, heights, overlaps, level, mode):
+class _Segments(BasePen):
+    """輪郭を線分の並びにする (曲線は 16 に分ける)"""
+    def __init__(self, glyph_set):
+        super().__init__(glyph_set)
+        self.segments, self.current, self.start = [], None, None
+
+    def _moveTo(self, p):
+        self.current = self.start = p
+
+    def _lineTo(self, p):
+        self.segments.append((self.current, p))
+        self.current = p
+
+    def _curveToOne(self, a, b, c):
+        p0 = self.current
+        for i in range(1, 17):
+            t = i / 16
+            u = 1 - t
+            self._lineTo((u ** 3 * p0[0] + 3 * u * u * t * a[0] + 3 * u * t * t * b[0] + t ** 3 * c[0],
+                          u ** 3 * p0[1] + 3 * u * u * t * a[1] + 3 * u * t * t * b[1] + t ** 3 * c[1]))
+
+    def _qCurveToOne(self, a, b):
+        p0 = self.current
+        for i in range(1, 17):
+            t = i / 16
+            u = 1 - t
+            self._lineTo((u * u * p0[0] + 2 * u * t * a[0] + t * t * b[0], u * u * p0[1] + 2 * u * t * a[1] + t * t * b[1]))
+
+    def _closePath(self):
+        if self.current != self.start:
+            self._lineTo(self.start)
+
+    _endPath = _closePath
+
+
+def headline_reach(name: str, key) -> set:
+    """横線でつながる文字の組 name の字 key の、元の Thin の輪郭が、横線の高さで送り幅の端に届く側 (-1 = 左・1 = 右) (HEADLINE_REACH)。
+    元のフォントは組の名前の文字から (fonts/NotoSans<文字>-Thin.ttf)。cmap にない字形 (名前が「文字のタグ.元の名前」) は元の名前で引く"""
+    script = name.split("-")[1]
+    if script not in _HEADLINE_SOURCES:
+        family = next(f for f in alphabets.FAMILIES if f.lower() == script)
+        font = TTFont(alphabets.font_path(Path(__file__).resolve().parent.parent / "fonts", family))
+        _HEADLINE_SOURCES[script] = (font, font.getGlyphSet(), font.getBestCmap())
+    font, glyph_set, cmap = _HEADLINE_SOURCES[script]
+    glyph = cmap[key] if isinstance(key, int) else key.split(".", 1)[1]
+    (low, high), *_ = next(v for k, v in HEADLINES.items() if name.startswith(k))
+    low, high = low - HEADLINE_REACH_BAND, high + HEADLINE_REACH_BAND
+    pen = _Segments(glyph_set)
+    glyph_set[glyph].draw(pen)
+    xs = []
+    for (x0, y0), (x1, y1) in pen.segments:
+        if y0 == y1:
+            if low <= y0 <= high:
+                xs += [x0, x1]
+            continue
+        ta, tb = (low - y0) / (y1 - y0), (high - y0) / (y1 - y0)
+        t0, t1 = max(0.0, min(ta, tb)), min(1.0, max(ta, tb))
+        if t0 <= t1:
+            xs += [x0 + (x1 - x0) * t0, x0 + (x1 - x0) * t1]
+    advance = font["hmtx"][glyph][0]
+    return ({-1} if xs and min(xs) <= HEADLINE_REACH else set()) | ({1} if xs and advance - max(xs) <= HEADLINE_REACH else set())
+
+
+def edge_side(p, advance, overlaps) -> int:
+    """線の端 p が、延ばす候補になる字の端の近く (HEADLINE_NEAR の内側から、その側のはみ出しまで) にあれば、その側 (-1 = 左・1 = 右。両方なら左)。なければ 0"""
+    if -overlaps[0] <= p[0] <= HEADLINE_NEAR:
+        return -1
+    if advance - HEADLINE_NEAR <= p[0] <= advance + overlaps[1]:
+        return 1
+    return 0
+
+
+def level_headline(advance, polylines, heights, overlaps, level, mode, reach=(-1, 1)):
     """横線の点を、決めた高さ (level) にそろえた線の並び (12-11 から): 帯 (heights) の中のほぼ水平な線分 (傾き 0.2 まで) の点 (mode が all なら
     開いた線の全部、ends なら延ばす端から続く分だけ) と、延ばす端 (字の左右の端の近くにある、ほかの線とつながらない線の端) を、y だけ level に
     動かす (同じ点はどの線でも同じだけ動く)"""
@@ -146,7 +226,7 @@ def level_headline(advance, polylines, heights, overlaps, level, mode):
     def flat(p, q):
         return heights[0] <= p[1] <= heights[1] and heights[0] <= q[1] <= heights[1] and p[0] != q[0] and abs(q[1] - p[1]) <= abs(q[0] - p[0]) * 0.2
     def end_near_edge(p):
-        return counts[p] == 1 and heights[0] <= p[1] <= heights[1] and (-overlaps[0] <= p[0] <= HEADLINE_NEAR or advance - HEADLINE_NEAR <= p[0] <= advance + overlaps[1])
+        return counts[p] == 1 and heights[0] <= p[1] <= heights[1] and edge_side(p, advance, overlaps) in reach
     moved = {}
     for closed, points in polylines:
         if closed or len(points) < 2:
@@ -169,13 +249,13 @@ def level_headline(advance, polylines, heights, overlaps, level, mode):
     return [(closed, [moved.get(p, p) for p in points]) for closed, points in polylines]
 
 
-def headline_ends(advance, polylines, heights, overlaps, level=None, mode="all"):
+def headline_ends(advance, polylines, heights, overlaps, level=None, mode="all", reach=(-1, 1)):
     """横線でつながる文字の字の、延ばす横線の端: 横線の高さ (heights) で、字の左右の端から HEADLINE_NEAR の内側 (外は、その側のはみ出し
     (overlaps) まで) にある、ほかの線とつながらない線の端。外へ向かう水平に近い端はその向きに延ばし、斜めの端は水平の線 (HEADLINE_STUB) を足して、その先を
     延ばす。返すのは (足した線を含む線の並び, [(端の点, 延ばす向き, 基点のずらし)])。太さの半分 h の型では、端が (基点のずらし + h) × 向き
     だけ動き、送り幅を広げて右へ (h - THIN_STEM / 2) ずらした字の端から、その側のはみ出しだけ外へ出る (extend_ends)"""
     if level is not None:
-        polylines = level_headline(advance, polylines, heights, overlaps, level, mode)
+        polylines = level_headline(advance, polylines, heights, overlaps, level, mode, reach)
     counts = {}
     for _, points in polylines:
         for p in points:
@@ -187,11 +267,8 @@ def headline_ends(advance, polylines, heights, overlaps, level=None, mode="all")
         for p, q in ((points[0], points[1]), (points[-1], points[-2])):
             if counts[p] > 1 or not heights[0] <= p[1] <= heights[1]:
                 continue
-            if -overlaps[0] <= p[0] <= HEADLINE_NEAR:
-                side = -1
-            elif advance - HEADLINE_NEAR <= p[0] <= advance + overlaps[1]:
-                side = 1
-            else:
+            side = edge_side(p, advance, overlaps)
+            if side not in reach:  # 字の端の近くにない (0) か、元の輪郭がその側の端に届かない (12-11 から)
                 continue
             dx, dy = p[0] - q[0], p[1] - q[1]
             if dx * side > 0 and abs(dy) <= abs(dx) * 0.2:
