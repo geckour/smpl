@@ -2,7 +2,7 @@
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
 #       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
-#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字・シンハラ文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字・シンハラ文字・ミャンマー文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
 #             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
@@ -32,7 +32,7 @@ DEFAULT_FEATURES = {"ccmp", "locl", "rlig", "liga", "clig", "calt", "kern", "mar
 
 
 # OpenType の script のタグ → HarfBuzz に渡す ISO 15924 の名前 (ここにないものは、タグの頭を大文字にしたもの)
-ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva", "gjr2": "Gujr", "gur2": "Guru", "tml2": "Taml", "tel2": "Telu", "knd2": "Knda", "mlm2": "Mlym", "ory2": "Orya"}
+ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva", "gjr2": "Gujr", "gur2": "Guru", "tml2": "Taml", "tel2": "Telu", "knd2": "Knda", "mlm2": "Mlym", "ory2": "Orya", "mym2": "Mymr"}
 # その文字だけに足す文 (文字の名前 → 字のコードポイントから行を作る関数)。下の bengali_lines
 EXTRA_LINES = {}
 
@@ -149,6 +149,24 @@ def sinhala_lines(codes):
 
 
 EXTRA_LINES["Sinhala"] = sinhala_lines
+
+
+def myanmar_lines(codes):
+    """ミャンマー文字の文 (12-11 から。ほかのインド系と字の並びが違うので、新しく作る): 子音 + ္ + 子音 (重ねる子音)・င်္ + 子音 (キンズィ)・
+    子音 + 脇に付く記号 (ျ ြ ွ ှ とその組み合わせ) + 母音記号・子音 + 母音記号や声調の記号"""
+    have = set(codes)
+    cons = [chr(c) for c in range(0x1000, 0x1021) if c in have]
+    signs = [chr(c) for c in list(range(0x102B, 0x1033)) + [0x1036, 0x1037, 0x1038, 0x103A] if c in have]
+    medials = ["\u103B", "\u103C", "\u103D", "\u103E", "\u103B\u103D", "\u103C\u103D", "\u103D\u103E", "\u103B\u103E", "\u103C\u103E",
+               "\u103B\u103D\u103E"]
+    lines = [a + "\u1039" + b for a in cons for b in cons]
+    lines += ["\u1004\u103A\u1039" + c + s for c in cons for s in ("", "\u102C", "\u102D", "\u1031\u102C")]
+    lines += [c + m + s for c in cons for m in medials for s in ("", "\u102C", "\u102D", "\u102F", "\u1031", "\u1036", "\u1037", "\u1031\u102C\u103A")]
+    lines += [c + s for c in cons for s in signs] + [c + "\u1031\u102C" for c in cons] + [c + "\u102D\u102F" for c in cons]
+    return lines
+
+
+EXTRA_LINES["Myanmar"] = myanmar_lines
 
 
 def cases(source: TTFont, codes, shared, name=None):

@@ -34,8 +34,8 @@ def init(font_path, width, caps):
     CAPS = caps
 
 
-def rasterized(code, width=CW):
-    """フォントの字形を塗った絵 (幅 width 点): 輪郭を面積の大きい順に、外側 (時計回り) は塗り、内側 (反時計回り) は抜く"""
+def rasterized(code, width=CW, bx=BX):
+    """フォントの字形を塗った絵 (幅 width 点・原点は左から bx 点): 輪郭を面積の大きい順に、外側 (時計回り) は塗り、内側 (反時計回り) は抜く"""
     glyf = FONT
     glyph = glyf[bf.glyph_name(code)]
     image = Image.new("L", (width, CH), 0)
@@ -51,7 +51,7 @@ def rasterized(code, width=CW):
     s = EM / bf.UPM
     draw = ImageDraw.Draw(image)
     for points in sorted(contours, key=lambda c: -abs(area(c))):
-        draw.polygon([(BX + x * s, BY - y * s) for x, y in points], fill=255 if area(points) < 0 else 0)
+        draw.polygon([(bx + x * s, BY - y * s) for x, y in points], fill=255 if area(points) < 0 else 0)
     return image
 
 
@@ -65,7 +65,11 @@ def check(item):
     # 絵からはみ出した輪郭を塗ると絵の右の端の列が塗られ、食い違いに数えた。⸻ やタミルの ௵ も絵からはみ出し、はみ出した所は比べていなかった)
     glyph = FONT[bf.glyph_name(code)]
     right = max([x + shift + WIDTH for _, points in polylines for x, _ in points] + ([glyph.xMax + WIDTH] if glyph.numberOfContours > 0 else []))
-    cw = max(CW, int(BX + right * s) + 4)
+    # 左も同じく、字の左の端が BX の余白に収まらない字は、余白をその字の左の端まで広げる (12-11 から。ミャンマー文字の下に付く形 fa_rpg.sub は
+    # 送り幅 0 のまま原点の左 466 単位より外に出て、絵の左の端の列が塗られた)
+    left = min([x + shift - WIDTH for _, points in polylines for x, _ in points] + ([glyph.xMin - WIDTH] if glyph.numberOfContours > 0 else []))
+    bx = max(BX, int(-left * s) + 4)
+    cw = max(CW, int(bx + right * s) + 4)
     expected = Image.new("L", (cw, CH), 0)
     draw = ImageDraw.Draw(expected)
     r = WIDTH / 2 * s
@@ -73,7 +77,7 @@ def check(item):
     masking = ImageDraw.Draw(mask)
     reach = WIDTH * s + 2
     for closed, points in polylines:
-        xy = [(BX + (x + shift) * s, BY - y * s) for x, y in points]
+        xy = [(bx + (x + shift) * s, BY - y * s) for x, y in points]
         if closed:
             xy.append(xy[0])
         for k in range(len(xy) - 1):
@@ -88,9 +92,9 @@ def check(item):
     if CAPS == "flat-miter":
         for (px, py), (ux, uy), offset in ends:
             reach_out = offset + WIDTH / 2
-            draw.line([(BX + (px + shift) * s, BY - py * s), (BX + (px + shift + reach_out * ux) * s, BY - (py + reach_out * uy) * s)],
+            draw.line([(bx + (px + shift) * s, BY - py * s), (bx + (px + shift + reach_out * ux) * s, BY - (py + reach_out * uy) * s)],
                       fill=255, width=max(1, round(WIDTH * s)))
-    actual = rasterized(code, cw)
+    actual = rasterized(code, cw, bx)
     # 縁の 2 点までのずれ (描き方の違い・細い線の太さの丸め) は数えず、相手を 2 点太らせても外れる点 (欠け・穴・余計な形) だけを数える
     e, a = np.array(expected) > 127, np.array(actual) > 127
     near_e = np.array(expected.filter(ImageFilter.MaxFilter(5))) > 127

@@ -1,6 +1,6 @@
 #!/bin/bash
 # 中心線を書き出す: 英字の組 (Noto Sans Thin)・英字の記号の組 (同じ。12-10 から)・字数の少ないアルファベット (Noto Sans Hebrew・Armenian・
-# Georgian・Cherokee・Ethiopic Thin。12-10 から)・文字ごとのファミリー (Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala Thin。12-10 から)・
+# Georgian・Cherokee・Ethiopic Thin。12-10 から)・文字ごとのファミリー (Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala・Myanmar Thin。12-10 から)・
 # 地域ごとのファミリー (JP・KR・SC・TC・HK。12-09 から Noto と同じ分け方) の字と縦書きの字形を、
 # 許容 6% で (字ごとの許容は tools/tolerances.tsv)。
 # 出力は build/。比べる見本のために、英字の組とかなを許容 3%・2% でも書き出す
@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 F=tools; N=fonts; O=build; P="${PYTHON:-$HOME/.venvs/plabo/bin/python} -I"
 # 文字ごとのファミリー (12-10 から。英字 + その文字。tools/alphabets.py の FAMILIES・tools/all.sh の SCRIPT_FAMILIES と同じ) と地域ごとのファミリー
-SCRIPT_FAMILIES="Thai ThaiLooped Lao LaoLooped Bengali Devanagari Gujarati Gurmukhi Tamil Telugu Kannada Malayalam Oriya Sinhala"
+SCRIPT_FAMILIES="Thai ThaiLooped Lao LaoLooped Bengali Devanagari Gujarati Gurmukhi Tamil Telugu Kannada Malayalam Oriya Sinhala Myanmar"
 REGIONS="JP KR SC TC HK"
 for A in "$@"; do
   if [[ " $SCRIPT_FAMILIES $REGIONS " != *" $A "* ]]; then
@@ -31,12 +31,12 @@ $P $F/charsets.py $O $N
 run() { kotlin -J-Xmx6g -J-Djava.awt.headless=true -cp $O/glyph-tool FontGlyphsKt "$@" 2>&1 | grep -v WARNING | grep -v '^$' || true; }
 # GSUB・GPOS を全部引き継ぐ文字: 字 (alpha-<文字>.txt) と、置き換えで届く cmap にない字形 (charsets.py が alpha-<文字>-forms-glyphs.txt に
 # 書く。alpha-<文字>-forms.txt) を、英字の組と同じ設定で
-# 2 つ目から後ろの引数は FontGlyphsKt にそのまま渡す
+# 2 つ目から後ろの引数は FontGlyphsKt にそのまま渡す。字ごとの許容の表は TOL で替えられる (既定は tools/tolerances.tsv。12-11 から)
 alphabet() {
   a=$(echo $1 | tr A-Z a-z)
-  run $N/NotoSans$1-Thin.ttf $O/alpha-$a-chars.txt 6 $O/alpha-$a.txt $F/tolerances.tsv 3 --rethin "${@:2}"
+  run $N/NotoSans$1-Thin.ttf $O/alpha-$a-chars.txt 6 $O/alpha-$a.txt "${TOL:-$F/tolerances.tsv}" 3 --rethin "${@:2}"
   if [ -s $O/alpha-$a-forms-glyphs.txt ]; then
-    run $N/NotoSans$1-Thin.ttf $O/alpha-$a-forms-glyphs.txt 6 $O/alpha-$a-forms.txt $F/tolerances.tsv 3 --rethin --glyphs "${@:2}"
+    run $N/NotoSans$1-Thin.ttf $O/alpha-$a-forms-glyphs.txt 6 $O/alpha-$a-forms.txt "${TOL:-$F/tolerances.tsv}" 3 --rethin --glyphs "${@:2}"
   else
     : > $O/alpha-$a-forms.txt
   fi
@@ -51,6 +51,10 @@ script_family() {
     Gurmukhi) alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
     # オリヤー文字 (12-11 のあなたの「a で進めてください」= 試作 B): 線の端の塗りの玉を、グジャラートと同じ引数でくり抜く (玉のある 65 字形のうち 60 が変わる)
     Oriya) alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
+    # ミャンマー文字 (12-11 のあなたの「a で進めてください」= 試作 B): 点の付いた形 (子音 + U+FE00) の塗りの点を、グジャラートと同じ引数でくり抜く。
+    # 元の字に ◌ があり、tools/tolerances.tsv に書くとほかのファミリーの ◌ にも当たるので、行は tools/tolerances-myanmar.tsv に分けて、ここでだけつなぐ
+    Myanmar) cat $F/tolerances.tsv $F/tolerances-myanmar.tsv > $O/tolerances-myanmar.tsv
+             TOL=$O/tolerances-myanmar.tsv alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
     *) alphabet $1 ;;
   esac
 }

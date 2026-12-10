@@ -3,9 +3,9 @@
 折れ線 (ローポリ) のフォントの試作。Noto Sans Thin と Noto Sans JP・KR・SC・TC・HK Thin の字形を塗って細線化し、中心線を折れ線に単純化して、一定の太さの線として組み立てる。
 Noto と同じく、地域ごとに 5 つのファミリーに分ける: JP (日本語)・KR (韓国語)・SC (簡体字)・TC (台湾の繁体字)・HK (香港の繁体字)。どのファミリーも、英字 (ラテン・ギリシャ・キリル文字) は Noto Sans から、ほかの字はその地域の Noto Sans の字形 (同じ漢字でも地域ごとに形が違う) から作る。
 字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・エチオピア文字) は、5 つのファミリーに共通で、Noto Sans Hebrew・Armenian・Georgian・Cherokee・Ethiopic から作る。元のフォントの GSUB・GPOS (記号の位置合わせ・カーニング・チェロキーの別の形・エチオピアの数字のつながる形など) は全部引き継ぐ。
-ほかの文字は、Noto と同じく文字ごとに別のファミリー (英字 + その文字。CJK と縦書きはない) にする: Thai (タイ文字。輪のない形)・Thai Looped (輪のある形)・Lao (ラオ文字。輪のない形)・Lao Looped (輪のある形)・Bengali (ベンガル文字。アッサム語の字も)・Devanagari (デーヴァナーガリー。ヴェーダの記号も)・Gujarati (グジャラート文字)・Gurmukhi (グルムキー文字。パンジャーブ語)・Tamil (タミル文字)・Telugu (テルグ文字)・Kannada (カンナダ文字)・Malayalam (マラヤーラム文字)・Oriya (オリヤー文字。オディア語)・Sinhala (シンハラ文字)。Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala から作り、GSUB・GPOS は全部引き継ぐ。ベンガル文字・デーヴァナーガリー・グルムキー文字は、字の上の横線が隣の字とつながるように、字の端に届く横線の端を、どの太さでも送り幅の外へ元と同じだけ出るまで延ばす。英字の記号のうち CJK のファミリーでは日本語などの側の字形を使うもの (“ ” – … × など 97 字) も、Noto Sans から入れる。行の高さは Noto Sans とその文字のフォントから決める。
+ほかの文字は、Noto と同じく文字ごとに別のファミリー (英字 + その文字。CJK と縦書きはない) にする: Thai (タイ文字。輪のない形)・Thai Looped (輪のある形)・Lao (ラオ文字。輪のない形)・Lao Looped (輪のある形)・Bengali (ベンガル文字。アッサム語の字も)・Devanagari (デーヴァナーガリー。ヴェーダの記号も)・Gujarati (グジャラート文字)・Gurmukhi (グルムキー文字。パンジャーブ語)・Tamil (タミル文字)・Telugu (テルグ文字)・Kannada (カンナダ文字)・Malayalam (マラヤーラム文字)・Oriya (オリヤー文字。オディア語)・Sinhala (シンハラ文字)・Myanmar (ミャンマー文字。シャン語・モン語などの字も)。Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala・Myanmar から作り、GSUB・GPOS は全部引き継ぐ。ベンガル文字・デーヴァナーガリー・グルムキー文字は、字の上の横線が隣の字とつながるように、字の端に届く横線の端を、どの太さでも送り幅の外へ元と同じだけ出るまで延ばす。英字の記号のうち CJK のファミリーでは日本語などの側の字形を使うもの (“ ” – … × など 97 字) も、Noto Sans から入れる。行の高さは Noto Sans とその文字のフォントから決める。
 ハングルは、小さく平たい丸 (ㅗ ㅜ に挟まれた ㅇ など) が三角形やひし形につぶれないよう、単純化で面積が大きく減った輪だけを細かく引き直す。
-中心線では表せない塗りの字 (● ■ ★ など) は、Noto の可変フォントの字形を線の太さに合うウェイトで入れる。塗りの部分のある字のうち ¶ ⁋ ᴥ ᵜ は、塗りの部分を外周の輪だけ残してくり抜いてから線にする (`tools/tolerances.tsv`)。グジャラート文字の、線の端や付け根の塗りの玉も、同じくくり抜いて小さな輪にする (そのまま線にすると玉が消え、મ が પ と同じ形になる)。グルムキー文字の涙形の玉と、オリヤー文字の線の端の玉も同じくくり抜く (グルムキーの細い玉は輪にならず、消える)。
+中心線では表せない塗りの字 (● ■ ★ など) は、Noto の可変フォントの字形を線の太さに合うウェイトで入れる。塗りの部分のある字のうち ¶ ⁋ ᴥ ᵜ は、塗りの部分を外周の輪だけ残してくり抜いてから線にする (`tools/tolerances.tsv`)。グジャラート文字の、線の端や付け根の塗りの玉も、同じくくり抜いて小さな輪にする (そのまま線にすると玉が消え、મ が પ と同じ形になる)。グルムキー文字の涙形の玉と、オリヤー文字の線の端の玉と、ミャンマー文字の点の付いた形 (子音 + U+FE00) の点も同じくくり抜く (グルムキーの細い玉は輪にならず、消える。ミャンマーの行は ◌ を含むので `tools/tolerances-myanmar.tsv` に分ける)。
 縦書きは、ファミリーごとに元の Noto Sans から引き継ぐ: 縦組み用の字形 (右上に寄せた小書きのかな・回した ー 〜 など) も同じ作り方で線にし、vert・vrt2 の置き換え・縦の送りと原点 (vhea・vmtx)・BASE を元のとおりに入れる。
 名前は決まっていない。出力のファミリー名は仮の「Plabo Line Draft JP」「Plabo Line Draft Thai Looped」などで、ファイルは `PlaboLineDraftJP-Regular.ttf`・`PlaboLineDraftJP[wght].ttf`・`PlaboLineDraftThaiLooped-Regular.ttf` など。
 
@@ -13,7 +13,7 @@ Noto と同じく、地域ごとに 5 つのファミリーに分ける: JP (日
 
 ```bash
 bash tools/glyphs.sh   # 中心線を build/ に書き出す (15 分ほど。bash tools/glyphs.sh Kannada や bash tools/glyphs.sh JP のようにファミリーを選ぶと、そのファミリーだけの字を書き出す)
-bash tools/all.sh      # ファミリーごとに 3 つの太さ (Light・Regular・Bold) と可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く (19 のファミリーで 1 時間ほど。bash tools/all.sh SC や bash tools/all.sh Thai Lao のようにファミリーを選べる)
+bash tools/all.sh      # ファミリーごとに 3 つの太さ (Light・Regular・Bold) と可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く (20 のファミリーで 1 時間ほど。bash tools/all.sh SC や bash tools/all.sh Thai Lao のようにファミリーを選べる)
 ```
 
 - 字数の少ないアルファベットと文字ごとのファミリーの文字の GSUB・GPOS は、`tools/check_layout.py` が同じ文を元のフォントと HarfBuzz (`hb-shape`) で組んで比べる (`all.sh` から呼ぶ)
@@ -57,12 +57,13 @@ bash tools/all.sh      # ファミリーごとに 3 つの太さ (Light・Regula
 | `NotoSansMalayalam-Thin.ttf` | Noto Sans Malayalam Thin 2.104 | 同じく `fonts/NotoSansMalayalam/unhinted/ttf/` | Malayalam のファミリーの同じもの |
 | `NotoSansOriya-Thin.ttf` | Noto Sans Oriya Thin 2.007 | 同じく `fonts/NotoSansOriya/unhinted/ttf/` | Oriya のファミリーの同じもの |
 | `NotoSansSinhala-Thin.ttf` | Noto Sans Sinhala Thin 3.000 | 同じく `fonts/NotoSansSinhala/unhinted/ttf/` | Sinhala のファミリーの同じもの |
+| `NotoSansMyanmar-Thin.ttf` | Noto Sans Myanmar Thin 2.107 | 同じく `fonts/NotoSansMyanmar/unhinted/ttf/` | Myanmar のファミリーの同じもの |
 | `NotoSansJP-VF.ttf` | Noto Sans JP 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosansjp/NotoSansJP[wght].ttf` | 塗りの字 (JP のファミリー) |
 | `NotoSansKR-VF.ttf`・`NotoSansSC-VF.ttf`・`NotoSansTC-VF.ttf`・`NotoSansHK-VF.ttf` | Noto Sans KR・SC・TC・HK 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosans{kr,sc,tc,hk}/NotoSans{KR,SC,TC,HK}[wght].ttf` | 塗りの字 (KR・SC・TC・HK のファミリー) |
 | `NotoSans-VF.ttf` | Noto Sans 2.015 (可変。wght・wdth) | `google/fonts` の `ofl/notosans/NotoSans[wdth,wght].ttf` | 塗りの字 (英字の組) |
 
 ## ライセンス
 
-- 元のフォントは SIL Open Font License 1.1 (ライセンス文は `fonts/` の `*-OFL.txt` と `NotoSansCJK-LICENSE.txt`)。Noto Sans JP・KR・SC・TC・HK の著作権表示は 'Source' を予約フォント名にしている (5 つの表示は同じ)。Noto Sans Hebrew・Armenian・Georgian・Cherokee・Ethiopic のライセンス文は `google/fonts` の `ofl/notosans<文字>/OFL.txt` で、頭の著作権の行は、使っている Thin の表示 (name の 0 番) に合わせた (Hebrew だけ 2022 → 2024)。Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala も同じ所のもの (頭の行は Thin の表示と同じ。Bengali だけ 2022 → 2025 に合わせた)
+- 元のフォントは SIL Open Font License 1.1 (ライセンス文は `fonts/` の `*-OFL.txt` と `NotoSansCJK-LICENSE.txt`)。Noto Sans JP・KR・SC・TC・HK の著作権表示は 'Source' を予約フォント名にしている (5 つの表示は同じ)。Noto Sans Hebrew・Armenian・Georgian・Cherokee・Ethiopic のライセンス文は `google/fonts` の `ofl/notosans<文字>/OFL.txt` で、頭の著作権の行は、使っている Thin の表示 (name の 0 番) に合わせた (Hebrew だけ 2022 → 2024)。Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala・Myanmar も同じ所のもの (頭の行は Thin の表示と同じ。Bengali だけ 2022 → 2025 に合わせた)
 - 作ったフォントも元のフォントから作ったものなので OFL 1.1 に従う。著作権の欄には元のフォントの表示を入れている (CJK のファミリーは Noto Sans・字数の少ないアルファベットの 5 つ・Adobe、文字ごとのファミリーは Noto Sans とその文字のフォント)
 - 道具のコードのライセンスは決めていない
