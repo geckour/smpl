@@ -1,6 +1,6 @@
 #!/bin/bash
 # 中心線を書き出す: 英字の組 (Noto Sans Thin)・英字の記号の組 (同じ。12-10 から)・字数の少ないアルファベット (Noto Sans Hebrew・Armenian・
-# Georgian・Cherokee・Ethiopic Thin。12-10 から)・文字ごとのファミリー (Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati・Gurmukhi Thin。12-10 から)・
+# Georgian・Cherokee・Ethiopic Thin。12-10 から)・文字ごとのファミリー (Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil Thin。12-10 から)・
 # 地域ごとのファミリー (JP・KR・SC・TC・HK。12-09 から Noto と同じ分け方) の字と縦書きの字形を、
 # 許容 6% で (字ごとの許容は tools/tolerances.tsv)。
 # 出力は build/。比べる見本のために、英字の組とかなを許容 3%・2% でも書き出す
@@ -39,7 +39,7 @@ for A in Hebrew Armenian Georgian Cherokee Ethiopic; do
 done
 cat $O/alpha-{hebrew,armenian,georgian,cherokee,ethiopic}{,-forms}.txt > $O/alphabets.txt
 # 文字ごとのファミリー (12-10 から。英字 + その文字。build_font.py は alpha-<文字>・alpha-<文字>-forms の組で読む。tools/alphabets.py の FAMILIES)
-for A in Thai ThaiLooped Lao LaoLooped Bengali Devanagari; do
+for A in Thai ThaiLooped Lao LaoLooped Bengali Devanagari Tamil; do
   alphabet $A
 done
 # グジャラート文字 (12-10 のあなたの「a で進めてください」= 試作 B): 塗りの玉 (tools/tolerances.tsv の hollow) だけをくり抜き (--hollow-open=15。

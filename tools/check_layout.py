@@ -2,7 +2,7 @@
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
 #       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
-#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
 #             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
@@ -32,7 +32,7 @@ DEFAULT_FEATURES = {"ccmp", "locl", "rlig", "liga", "clig", "calt", "kern", "mar
 
 
 # OpenType の script のタグ → HarfBuzz に渡す ISO 15924 の名前 (ここにないものは、タグの頭を大文字にしたもの)
-ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva", "gjr2": "Gujr", "gur2": "Guru"}
+ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva", "gjr2": "Gujr", "gur2": "Guru", "tml2": "Taml"}
 # その文字だけに足す文 (文字の名前 → 字のコードポイントから行を作る関数)。下の bengali_lines
 EXTRA_LINES = {}
 
@@ -117,6 +117,8 @@ EXTRA_LINES["Devanagari"] = devanagari_lines
 EXTRA_LINES["Gujarati"] = lambda codes: devanagari_lines(codes, 0x180, (0x0AF9,), range(0x0AFA, 0x0B00))
 # グルムキー文字 (12-10 から): 0x100 ずらして。ਂ ੰ (ティッピー) ੱ (アダク) ੵ (ヤカシュ) ੑ (ウダート) はグルムキーだけの記号
 EXTRA_LINES["Gurmukhi"] = lambda codes: devanagari_lines(codes, 0x100, (), (0x0A70, 0x0A71, 0x0A75, 0x0A51))
+# タミル文字 (12-10 から): 0x280 ずらして。ௗ (長さの記号) はタミルだけの記号。ஸ்ரீ と க்ஷ も足す
+EXTRA_LINES["Tamil"] = lambda codes: devanagari_lines(codes, 0x280, (), (0x0BD7,)) + ["\u0BB8\u0BCD\u0BB0\u0BC0", "\u0B95\u0BCD\u0BB7", "\u0BB6\u0BCD\u0BB0\u0BC0"]
 
 
 def cases(source: TTFont, codes, shared, name=None):
@@ -175,6 +177,10 @@ def main():
         report = []
         for name, source, rename, moves, expected, tag in scripts:
             src_hmtx = source["hmtx"]
+            # 元のフォントで記号 (GDEF のクラス 3) の字のうち、規則で横に動かされたもの (dx が 0 でない) は、送り幅があっても土台の字に付いた記号として比べる
+            # (タミルの ஂ は送り幅 324 のまま、mark の規則で前の字の上に戻される。12-10 から。ா ி など、記号の分類でもペンの位置に並ぶ母音記号は dx が 0)
+            classes = source["GDEF"].table.GlyphClassDef.classDefs if "GDEF" in source and source["GDEF"].table.GlyphClassDef else {}
+            spacing = lambda glyph: glyph["ax"] != 0 and not (classes.get(glyph["g"]) == 3 and glyph["dx"] != 0)  # noqa: E731
             sequence, advance, placement, glyph_count, examples = 0, 0, 0, 0, []
             for lines, features, src_runs in expected:
                 runs = shape(base / font_name, lines, features, tag)
@@ -197,17 +203,17 @@ def main():
                     for i, s in enumerate(src):
                         clusters.setdefault(s["cl"], []).append(i)
                     for members in clusters.values():
-                        b = next((i for i in members if src[i]["ax"] != 0), members[0])
+                        b = next((i for i in members if spacing(src[i])), members[0])
                         offset = lambda i: (shift.get(got[i]["g"], 0) + moves.get(got[i]["g"], (0, 0))[0], moves.get(got[i]["g"], (0, 0))[1])  # noqa: E731
                         for i in members:
                             # 記号 (送り 0) は、切れ目の中の直前の送り幅のある字から測る (12-10。「າຳຳຳ」は 1 つの切れ目になり、ໍ はそれぞれ
                             # 直前の າ に付く)。直前にない (右から左の文で記号が先に並ぶなど) ときは、切れ目の最初の送り幅のある字から
-                            k = max((j for j in members if j < i and src[j]["ax"] != 0), default=b) if src[i]["ax"] == 0 else b
+                            k = max((j for j in members if j < i and spacing(src[j])), default=b) if not spacing(src[i]) else b
                             ox, oy = offset(i)
                             bx, by = offset(k)
                             dx = (got_pos[i][0] + ox - got_pos[k][0] - bx) - (src_pos[i][0] - src_pos[k][0])
                             dy = (got_pos[i][1] + oy - got_pos[k][1] - by) - (src_pos[i][1] - src_pos[k][1])
-                            if i != b and src[i]["ax"] != 0:
+                            if i != b and spacing(src[i]):
                                 # 切れ目の中の送り幅のある字 (タイの ำ を分けた า・ラオの ຺ など。12-10): 土台の字に付けず、ペンの位置に並ぶので、
                                 # 間の字の送り幅を広げた分だけ離れる (送りは上で見ている)。規則が足したずらしだけを比べる
                                 dx, dy = got[i]["dx"] - src[i]["dx"], got[i]["dy"] - src[i]["dy"]
