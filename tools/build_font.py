@@ -108,9 +108,12 @@ PROPORTIONAL_SETS = ("latin", "alphabets", "alpha-")  # 英字と同じ送り幅
 # 届くもの (元のフォントで隣の字と重なるもの) を、どの太さでも送り幅の外へ元と同じだけ出るまで延ばして、隣の字の横線とつなぐ。
 # 組の名前の頭 → (横線の中心線の高さの範囲 (フォントの単位), (左のはみ出し, 右のはみ出し)) (どちらも元の Thin の横線から):
 # ベンガル (横線 586〜607・左右に 10 はみ出す)・デーヴァナーガリー (横線 596〜622・左は字の端ちょうど・右に 15 はみ出す)
-HEADLINES = {"alpha-bengali": ((580, 610), (10, 10)), "alpha-devanagari": ((595, 625), (0, 15)),
-             "alpha-gurmukhi": ((595, 625), (7, 7)),  # グルムキー (横線 596〜622・左右に 7 はみ出す)
-             "alpha-arabic": ((-10, 25), (0, 14))}  # アラビア (12-11 から。あなたの「a で進めてください」= 試作 B。字と字をつなぐ線 (y −5〜19) の端を延ばす。右に 14 はみ出し、左は端まで)
+# 3 つ目は横線の高さ (中心線の多くが乗る高さ)、4 つ目はそろえ方 (all = 帯の中のほぼ水平な線分の点を全部・ends = 延ばす端から続くほぼ水平な線だけ)。
+# 端はその高さで水平に延ばす (12-11 から。あなたの「繋がる横線が存在するフォントファミリーで、横線の高さが微妙にガタついているのが気になっています」に、
+# 私の案 = 試作 B をあなたの「どちらもおすすめの形で進めてください」で組み込んだ。それまでは端の線分の傾きのまま延ばし、横線の途中の点も 5〜10 単位上下にずれていた)
+HEADLINES = {"alpha-bengali": ((580, 610), (10, 10), 595, "all"), "alpha-devanagari": ((595, 625), (0, 15), 610, "all"),
+             "alpha-gurmukhi": ((595, 625), (7, 7), 610, "all"),  # グルムキー (横線 596〜622・左右に 7 はみ出す)
+             "alpha-arabic": ((-10, 25), (0, 14), 5, "ends")}  # アラビア (12-11 から。字と字をつなぐ線 (y −5〜19) の端を延ばす。右に 14 はみ出し、左は端まで。帯に字の下の曲線も入るので、そろえるのは端から続く線だけ)
 HEADLINE_SETS = tuple(HEADLINES)  # 組の名前の頭
 HEADLINE_NEAR = 40  # 字の端からこの内側までにある端を延ばす (ঙ のように、元でも端まで届かない横線は延ばさない)
 HEADLINE_STUB = 5  # 斜めに終わる端 (া শ ে の頭など。元の曲線が縦線へ下りる形) に足す水平の線の長さ (延ばす前)
@@ -132,11 +135,47 @@ def read_set(base: Path, name: str):
     return glyphs
 
 
-def headline_ends(advance, polylines, heights, overlaps):
+def level_headline(advance, polylines, heights, overlaps, level, mode):
+    """横線の点を、決めた高さ (level) にそろえた線の並び (12-11 から): 帯 (heights) の中のほぼ水平な線分 (傾き 0.2 まで) の点 (mode が all なら
+    開いた線の全部、ends なら延ばす端から続く分だけ) と、延ばす端 (字の左右の端の近くにある、ほかの線とつながらない線の端) を、y だけ level に
+    動かす (同じ点はどの線でも同じだけ動く)"""
+    counts = {}
+    for _, points in polylines:
+        for p in points:
+            counts[p] = counts.get(p, 0) + 1
+    def flat(p, q):
+        return heights[0] <= p[1] <= heights[1] and heights[0] <= q[1] <= heights[1] and p[0] != q[0] and abs(q[1] - p[1]) <= abs(q[0] - p[0]) * 0.2
+    def end_near_edge(p):
+        return counts[p] == 1 and heights[0] <= p[1] <= heights[1] and (-overlaps[0] <= p[0] <= HEADLINE_NEAR or advance - HEADLINE_NEAR <= p[0] <= advance + overlaps[1])
+    moved = {}
+    for closed, points in polylines:
+        if closed or len(points) < 2:
+            continue
+        if mode == "all":
+            for p, q in zip(points, points[1:]):
+                if flat(p, q):
+                    moved[p], moved[q] = (p[0], level), (q[0], level)
+        else:
+            for run in (points, points[::-1]):
+                if not end_near_edge(run[0]):
+                    continue
+                for p, q in zip(run, run[1:]):
+                    if not flat(p, q):
+                        break
+                    moved[p], moved[q] = (p[0], level), (q[0], level)
+        for p in (points[0], points[-1]):
+            if end_near_edge(p):
+                moved.setdefault(p, (p[0], level))
+    return [(closed, [moved.get(p, p) for p in points]) for closed, points in polylines]
+
+
+def headline_ends(advance, polylines, heights, overlaps, level=None, mode="all"):
     """横線でつながる文字の字の、延ばす横線の端: 横線の高さ (heights) で、字の左右の端から HEADLINE_NEAR の内側 (外は、その側のはみ出し
     (overlaps) まで) にある、ほかの線とつながらない線の端。外へ向かう水平に近い端はその向きに延ばし、斜めの端は水平の線 (HEADLINE_STUB) を足して、その先を
     延ばす。返すのは (足した線を含む線の並び, [(端の点, 延ばす向き, 基点のずらし)])。太さの半分 h の型では、端が (基点のずらし + h) × 向き
     だけ動き、送り幅を広げて右へ (h - THIN_STEM / 2) ずらした字の端から、その側のはみ出しだけ外へ出る (extend_ends)"""
+    if level is not None:
+        polylines = level_headline(advance, polylines, heights, overlaps, level, mode)
     counts = {}
     for _, points in polylines:
         for p in points:
@@ -156,7 +195,7 @@ def headline_ends(advance, polylines, heights, overlaps):
                 continue
             dx, dy = p[0] - q[0], p[1] - q[1]
             if dx * side > 0 and abs(dy) <= abs(dx) * 0.2:
-                end, direction = p, (side, dy / abs(dx))
+                end, direction = p, (side, 0.0 if level is not None else dy / abs(dx))  # 高さを決めた組は水平に延ばす (12-11 から)
             else:
                 end, direction = (p[0] + side * HEADLINE_STUB, p[1]), (side, 0.0)
                 lines.append((False, [p, end]))
