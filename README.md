@@ -3,7 +3,7 @@
 折れ線 (ローポリ) のフォントの試作。Noto Sans Thin と Noto Sans JP・KR・SC・TC・HK Thin の字形を塗って細線化し、中心線を折れ線に単純化して、一定の太さの線として組み立てる。
 Noto と同じく、地域ごとに 5 つのファミリーに分ける: JP (日本語)・KR (韓国語)・SC (簡体字)・TC (台湾の繁体字)・HK (香港の繁体字)。どのファミリーも、英字 (ラテン・ギリシャ・キリル文字) は Noto Sans から、ほかの字はその地域の Noto Sans の字形 (同じ漢字でも地域ごとに形が違う) から作る。
 字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・エチオピア文字) は、5 つのファミリーに共通で、Noto Sans Hebrew・Armenian・Georgian・Cherokee・Ethiopic から作る。元のフォントの GSUB・GPOS (記号の位置合わせ・カーニング・チェロキーの別の形・エチオピアの数字のつながる形など) は全部引き継ぐ。
-ほかの文字は、Noto と同じく文字ごとに別のファミリー (英字 + その文字。CJK と縦書きはない) にする: Thai (タイ文字。輪のない形)・Thai Looped (輪のある形)・Lao (ラオ文字。輪のない形)・Lao Looped (輪のある形)。Noto Sans Thai・Thai Looped・Lao・Lao Looped から作り、GSUB・GPOS は全部引き継ぐ。英字の記号のうち CJK のファミリーでは日本語などの側の字形を使うもの (“ ” – … × など 97 字) も、Noto Sans から入れる。行の高さは Noto Sans とその文字のフォントから決める。
+ほかの文字は、Noto と同じく文字ごとに別のファミリー (英字 + その文字。CJK と縦書きはない) にする: Thai (タイ文字。輪のない形)・Thai Looped (輪のある形)・Lao (ラオ文字。輪のない形)・Lao Looped (輪のある形)・Bengali (ベンガル文字。アッサム語の字も)。Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali から作り、GSUB・GPOS は全部引き継ぐ。ベンガル文字は、字の上の横線が隣の字とつながるように、字の端に届く横線の端を、どの太さでも送り幅の外へ元と同じだけ出るまで延ばす。英字の記号のうち CJK のファミリーでは日本語などの側の字形を使うもの (“ ” – … × など 97 字) も、Noto Sans から入れる。行の高さは Noto Sans とその文字のフォントから決める。
 ハングルは、小さく平たい丸 (ㅗ ㅜ に挟まれた ㅇ など) が三角形やひし形につぶれないよう、単純化で面積が大きく減った輪だけを細かく引き直す。
 中心線では表せない塗りの字 (● ■ ★ など) は、Noto の可変フォントの字形を線の太さに合うウェイトで入れる。塗りの部分のある字のうち ¶ ⁋ ᴥ ᵜ は、塗りの部分を外周の輪だけ残してくり抜いてから線にする (`tools/tolerances.tsv`)。
 縦書きは、ファミリーごとに元の Noto Sans から引き継ぐ: 縦組み用の字形 (右上に寄せた小書きのかな・回した ー 〜 など) も同じ作り方で線にし、vert・vrt2 の置き換え・縦の送りと原点 (vhea・vmtx)・BASE を元のとおりに入れる。
@@ -12,8 +12,8 @@ Noto と同じく、地域ごとに 5 つのファミリーに分ける: JP (日
 ## 作り方
 
 ```bash
-bash tools/glyphs.sh   # 中心線を build/ に書き出す (13 分ほど)
-bash tools/all.sh      # ファミリーごとに 3 つの太さ (Light・Regular・Bold) と可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く (9 つのファミリーで 52 分ほど。bash tools/all.sh SC や bash tools/all.sh Thai Lao のようにファミリーを選べる)
+bash tools/glyphs.sh   # 中心線を build/ に書き出す (14 分ほど)
+bash tools/all.sh      # ファミリーごとに 3 つの太さ (Light・Regular・Bold) と可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く (10 のファミリーで 54 分ほど。bash tools/all.sh SC や bash tools/all.sh Thai Lao のようにファミリーを選べる)
 ```
 
 - 字数の少ないアルファベットと文字ごとのファミリーの文字の GSUB・GPOS は、`tools/check_layout.py` が同じ文を元のフォントと HarfBuzz (`hb-shape`) で組んで比べる (`all.sh` から呼ぶ)
@@ -47,12 +47,13 @@ bash tools/all.sh      # ファミリーごとに 3 つの太さ (Light・Regula
 | `NotoSansThaiLooped-Thin.ttf` | Noto Sans Thai Looped Thin 2.000 | 同じく `fonts/NotoSansThaiLooped/unhinted/ttf/` | Thai Looped のファミリーの同じもの |
 | `NotoSansLao-Thin.ttf` | Noto Sans Lao Thin 2.003 | 同じく `fonts/NotoSansLao/unhinted/ttf/` | Lao のファミリーの同じもの |
 | `NotoSansLaoLooped-Thin.ttf` | Noto Sans Lao Looped Thin 1.002 | 同じく `fonts/NotoSansLaoLooped/unhinted/ttf/` | Lao Looped のファミリーの同じもの |
+| `NotoSansBengali-Thin.ttf` | Noto Sans Bengali Thin 3.011 | 同じく `fonts/NotoSansBengali/unhinted/ttf/` | Bengali のファミリーの同じもの |
 | `NotoSansJP-VF.ttf` | Noto Sans JP 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosansjp/NotoSansJP[wght].ttf` | 塗りの字 (JP のファミリー) |
 | `NotoSansKR-VF.ttf`・`NotoSansSC-VF.ttf`・`NotoSansTC-VF.ttf`・`NotoSansHK-VF.ttf` | Noto Sans KR・SC・TC・HK 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosans{kr,sc,tc,hk}/NotoSans{KR,SC,TC,HK}[wght].ttf` | 塗りの字 (KR・SC・TC・HK のファミリー) |
 | `NotoSans-VF.ttf` | Noto Sans 2.015 (可変。wght・wdth) | `google/fonts` の `ofl/notosans/NotoSans[wdth,wght].ttf` | 塗りの字 (英字の組) |
 
 ## ライセンス
 
-- 元のフォントは SIL Open Font License 1.1 (ライセンス文は `fonts/` の `*-OFL.txt` と `NotoSansCJK-LICENSE.txt`)。Noto Sans JP・KR・SC・TC・HK の著作権表示は 'Source' を予約フォント名にしている (5 つの表示は同じ)。Noto Sans Hebrew・Armenian・Georgian・Cherokee・Ethiopic のライセンス文は `google/fonts` の `ofl/notosans<文字>/OFL.txt` で、頭の著作権の行は、使っている Thin の表示 (name の 0 番) に合わせた (Hebrew だけ 2022 → 2024)。Noto Sans Thai・Thai Looped・Lao・Lao Looped も同じ所のもの (頭の行は Thin の表示と同じ)
+- 元のフォントは SIL Open Font License 1.1 (ライセンス文は `fonts/` の `*-OFL.txt` と `NotoSansCJK-LICENSE.txt`)。Noto Sans JP・KR・SC・TC・HK の著作権表示は 'Source' を予約フォント名にしている (5 つの表示は同じ)。Noto Sans Hebrew・Armenian・Georgian・Cherokee・Ethiopic のライセンス文は `google/fonts` の `ofl/notosans<文字>/OFL.txt` で、頭の著作権の行は、使っている Thin の表示 (name の 0 番) に合わせた (Hebrew だけ 2022 → 2024)。Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali も同じ所のもの (頭の行は Thin の表示と同じ。Bengali だけ 2022 → 2025 に合わせた)
 - 作ったフォントも元のフォントから作ったものなので OFL 1.1 に従う。著作権の欄には元のフォントの表示を入れている (CJK のファミリーは Noto Sans・字数の少ないアルファベットの 5 つ・Adobe、文字ごとのファミリーは Noto Sans とその文字のフォント)
 - 道具のコードのライセンスは決めていない

@@ -6,7 +6,8 @@
 #           「Plabo Line Draft JP」「… KR」「… SC」「… TC」「… HK」にする (all.sh)
 #   --sets: 読むデータ (build/<名前>.txt。read_set)。latin は英字 (送り幅を太さに合わせて広げる)、latinshared は英字の記号の組 (英字と同じ。
 #           12-10 から。文字ごとのファミリーにだけ入れる)、alphabets は字数の少ないアルファベット (英字と同じ。12-10 から)、alpha-<文字>・
-#           alpha-<文字>-forms は文字ごとのファミリーの文字 (タイ・ラオなど。英字と同じ。12-10 から)、hangul はハングル (送り幅 920 をどの太さでも
+#           alpha-<文字>-forms は文字ごとのファミリーの文字 (タイ・ラオ・ベンガルなど。英字と同じ。12-10 から。alpha-bengali… は、横線の端を
+#           延ばして隣の字とつなぐ。HEADLINE_SETS)、hangul はハングル (送り幅 920 をどの太さでも
 #           変えない。12-09 のあなたの「1: a」)、ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントから (全角・半角の幅の字は
 #           送り幅を変えない)。同じ字は、前に書いたものが勝つ。ファミリーごとの組は all.sh。CJK の組がなければ、著作権の欄に Adobe の表示を入れない
 #   --metrics: 行の高さを、渡したフォント (コンマで) の値から決める (12-10 から。文字ごとのファミリーで、Noto Sans Thin とその文字の Thin を渡す)。
@@ -102,12 +103,82 @@ NOTDEF = [(True, [(100, 0), (500, 0), (500, 700), (100, 700)])]
 
 
 PROPORTIONAL_SETS = ("latin", "alphabets", "alpha-")  # 英字と同じ送り幅の決まりの組 (名前の頭)
+# 横線で隣の字とつながる文字 (ベンガル文字。12-10 から。あなたの「a で進めてください」= 試作 B の形。延ばす決まりは私の判断): 送り幅は英字と同じく広げ、横線の端のうち字の左右の端に
+# 届くもの (元のフォントで隣の字と重なるもの) を、どの太さでも送り幅の外へ HEADLINE_OVERLAP だけ出るまで延ばして、隣の字の横線とつなぐ
+HEADLINE_SETS = ("alpha-bengali",)  # 組の名前の頭
+HEADLINE_Y = (580, 610)  # 横線の中心線の高さ (フォントの単位。Noto Sans Bengali Thin の横線 586〜607 の真ん中は 595)
+HEADLINE_NEAR = 40  # 字の端からこの内側までにある端を延ばす (ঙ のように、元でも端まで届かない横線は延ばさない)
+HEADLINE_OVERLAP = 10  # 延ばした端が送り幅の外へ出る長さ (元の Thin の横線と同じ。隣の字と 2 倍重なる)
+HEADLINE_STUB = 5  # 斜めに終わる端 (া শ ে の頭など。元の曲線が縦線へ下りる形) に足す水平の線の長さ (延ばす前)
+HEADLINE_ENDS = {}  # 字 → [(端の点, 延ばす向き (x は ±1), 基点のずらし)]。read_set が入れる (読むのは親のプロセスだけ。仕事には ends で渡す)
 
 
 def read_set(base: Path, name: str):
     """--sets の組 1 つ (base/<名前>.txt) を、組に合った送り幅の決まりで読む: latin…・alphabets・alpha-… は英字、hangul… はハングル (広げない)、
-    ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントの字"""
-    return read(base / f"{name}.txt", latin=name.startswith(PROPORTIONAL_SETS), fixed=name.startswith("hangul"))
+    ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントの字。横線でつながる文字の組 (HEADLINE_SETS) は、延ばす横線の端を
+    HEADLINE_ENDS に入れる (斜めに終わる端に足す水平の線は、字の線の並びに足す)"""
+    glyphs = read(base / f"{name}.txt", latin=name.startswith(PROPORTIONAL_SETS), fixed=name.startswith("hangul"))
+    for key, (advance, polylines, proportional) in glyphs.items():
+        HEADLINE_ENDS.pop(key, None)
+        if name.startswith(HEADLINE_SETS) and advance > 0 and proportional:
+            polylines, ends = headline_ends(advance, polylines)
+            glyphs[key] = (advance, polylines, proportional)
+            if ends:
+                HEADLINE_ENDS[key] = ends
+    return glyphs
+
+
+def headline_ends(advance, polylines):
+    """横線でつながる文字の字の、延ばす横線の端: 横線の高さ (HEADLINE_Y) で、字の左右の端から HEADLINE_NEAR の内側 (外は HEADLINE_OVERLAP
+    まで) にある、ほかの線とつながらない線の端。外へ向かう水平に近い端はその向きに延ばし、斜めの端は水平の線 (HEADLINE_STUB) を足して、その先を
+    延ばす。返すのは (足した線を含む線の並び, [(端の点, 延ばす向き, 基点のずらし)])。太さの半分 h の型では、端が (基点のずらし + h) × 向き
+    だけ動き、送り幅を広げて右へ (h - THIN_STEM / 2) ずらした字の端から HEADLINE_OVERLAP だけ外へ出る (extend_ends)"""
+    counts = {}
+    for _, points in polylines:
+        for p in points:
+            counts[p] = counts.get(p, 0) + 1
+    lines, ends = list(polylines), []
+    for closed, points in polylines:
+        if closed or len(points) < 2:
+            continue
+        for p, q in ((points[0], points[1]), (points[-1], points[-2])):
+            if counts[p] > 1 or not HEADLINE_Y[0] <= p[1] <= HEADLINE_Y[1]:
+                continue
+            if -HEADLINE_OVERLAP <= p[0] <= HEADLINE_NEAR:
+                side = -1
+            elif advance - HEADLINE_NEAR <= p[0] <= advance + HEADLINE_OVERLAP:
+                side = 1
+            else:
+                continue
+            dx, dy = p[0] - q[0], p[1] - q[1]
+            if dx * side > 0 and abs(dy) <= abs(dx) * 0.2:
+                end, direction = p, (side, dy / abs(dx))
+            else:
+                end, direction = (p[0] + side * HEADLINE_STUB, p[1]), (side, 0.0)
+                lines.append((False, [p, end]))
+            outside = end[0] - advance if side > 0 else -end[0]  # 端が字の端より外にある長さ
+            ends.append((end, direction, HEADLINE_OVERLAP - outside - THIN_STEM / 2))
+    return lines, ends
+
+
+def extend_ends(templates, ends, shift=0.0):
+    """型の、延ばす端 (ends。端の点を shift だけ右へずらして見る) の平らな端の 2 点を、太さに合わせて延ばす: 基点に ずらし × 向き を足し、
+    向きにも 向き を足す (太さの半分 h の型で、端が (ずらし + h) × 向き だけ動く。点の数と並びは変わらないので、可変フォントの型どうしも
+    そろう)"""
+    if not ends:
+        return templates
+    moves = {(p[0] + shift, p[1]): (offset, direction) for p, direction, offset in ends}
+    result = []
+    for template in templates:
+        points = []
+        for bx, by, vx, vy in template:
+            move = moves.get((bx, by))
+            if move:
+                (offset, (ux, uy)) = move
+                bx, by, vx, vy = bx + offset * ux, by + offset * uy, vx + ux, vy + uy
+            points.append((bx, by, vx, vy))
+        result.append(points)
+    return result
 
 
 def read(path: Path, latin: bool, fixed: bool = False):
@@ -337,11 +408,11 @@ def _polygons(shapes):
     return polygons
 
 
-def outline(polylines, width: float, caps: str):
+def outline(polylines, width: float, caps: str, ends=()):
     """中心線を太さ width で太らせ、重なりを除いた輪郭 (多角形の並び。フォントの単位。外側が時計回り)。
-    flat-miter は型 (stroke_templates) から。round・flat は Clipper で太らせる (比べる見本のためだけに残している)"""
+    flat-miter は型 (stroke_templates) から (ends: 延ばす横線の端。extend_ends)。round・flat は Clipper で太らせる (比べる見本のためだけに残している)"""
     if caps == "flat-miter":
-        return union(evaluate(stroke_templates(polylines), width / 2))
+        return union(evaluate(extend_ends(stroke_templates(polylines), ends), width / 2))
     offset = pyclipper.PyclipperOffset(miter_limit=MITER_LIMIT, arc_tolerance=ARC_TOLERANCE * PRECISION)
     open_end = pyclipper.ET_OPENROUND if caps == "round" else pyclipper.ET_OPENBUTT
     for closed, points in polylines:
@@ -371,17 +442,18 @@ def _ops(polygons):
 
 def recorded(task):
     """並列の仕事 1 つ: 1 字の輪郭 (重なりを除いたもの) を、ペンの操作の並びにして返す (プロセスをまたいで渡せるように)"""
-    polylines, width, caps, shift = task
+    polylines, width, caps, shift, ends = task
     if not polylines:
         return []
     moved = [(closed, [(x + shift, y) for x, y in points]) for closed, points in polylines]
-    return _ops(outline(moved, width, caps))
+    return _ops(outline(moved, width, caps, [((p[0] + shift, p[1]), d, o) for p, d, o in ends]))
 
 
 def master_recorded(task):
-    """並列の仕事 1 つ: 1 字の、可変フォントの型ごとの輪郭 (重なりを残す。点の数と並びは型どうしでそろう)。placements: [(太さの半分, 英字の左の足し)]"""
-    polylines, placements = task
-    templates = stroke_templates(polylines)
+    """並列の仕事 1 つ: 1 字の、可変フォントの型ごとの輪郭 (重なりを残す。点の数と並びは型どうしでそろう)。placements: [(太さの半分, 英字の左の足し)]。
+    ends: 延ばす横線の端 (extend_ends)"""
+    polylines, placements, ends = task
+    templates = extend_ends(stroke_templates(polylines), ends)
     return [_ops([[(round(x), round(y)) for x, y in contour] for contour in evaluate(templates, half, shift)]) for half, shift in placements]
 
 
@@ -936,7 +1008,7 @@ def build(glyphs, style: str, caps: str, out: Path, pool, noto=None, kerning=Non
     codes = ordered(set(glyphs) | set(noto))
     lines = [c for c in codes if c not in noto]
     extras = {c: extra_advance(width, glyphs[c][2]) for c in lines}
-    tasks = [(NOTDEF, width, caps, 0)] + [(glyphs[c][1], width, caps, extras[c] // 2) for c in lines]
+    tasks = [(NOTDEF, width, caps, 0, ())] + [(glyphs[c][1], width, caps, extras[c] // 2, HEADLINE_ENDS.get(c, ())) for c in lines]
     results = pool.map(recorded, tasks, chunksize=64)
     values = {".notdef": results[0], **{glyph_name(c): v for c, v in zip(lines, results[1:])}, **{glyph_name(c): noto[c][1] for c in noto}}
     advances = {".notdef": 600, **{glyph_name(c): glyphs[c][0] + extras[c] for c in lines}, **{glyph_name(c): noto[c][0] for c in noto}}
@@ -950,7 +1022,7 @@ def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=No
     codes = ordered(set(glyphs) | set(notos[0]))
     lines = [c for c in codes if c not in notos[0]]
     placements = lambda proportional: [(WEIGHTS[s][1] / 2, extra_advance(WEIGHTS[s][1], proportional) // 2) for s in styles]  # noqa: E731
-    tasks = [(NOTDEF, placements(False))] + [(glyphs[c][1], placements(glyphs[c][2])) for c in lines]
+    tasks = [(NOTDEF, placements(False), ())] + [(glyphs[c][1], placements(glyphs[c][2]), HEADLINE_ENDS.get(c, ())) for c in lines]
     results = pool.map(master_recorded, tasks, chunksize=64)
     masters_dir.mkdir(parents=True, exist_ok=True)
     document = DesignSpaceDocument()

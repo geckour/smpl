@@ -56,7 +56,7 @@ def rasterized(code):
 
 
 def check(item):
-    code, (advance, polylines, proportional) = item
+    code, (advance, polylines, proportional), ends = item
     if not polylines:
         return code, 0
     shift = (max(0, round(WIDTH - bf.THIN_STEM)) if proportional else 0) // 2
@@ -78,6 +78,13 @@ def check(item):
                 draw.ellipse((x - r, y - r, x + r, y + r), fill=255)
             else:
                 masking.ellipse((x - reach, y - reach, x + reach, y + reach), fill=255)
+    # 横線でつながる文字 (ベンガル文字。12-10 から) の延ばす横線の端: 端から (ずらし + 太さの半分) だけ延ばした線も描く (build_font.extend_ends。
+    # 延ばす長さが、頂点のまわりの比べない範囲を超えることがあるため)
+    if CAPS == "flat-miter":
+        for (px, py), (ux, uy), offset in ends:
+            reach_out = offset + WIDTH / 2
+            draw.line([(BX + (px + shift) * s, BY - py * s), (BX + (px + shift + reach_out * ux) * s, BY - (py + reach_out * uy) * s)],
+                      fill=255, width=max(1, round(WIDTH * s)))
     actual = rasterized(code)
     # 縁の 2 点までのずれ (描き方の違い・細い線の太さの丸め) は数えず、相手を 2 点太らせても外れる点 (欠け・穴・余計な形) だけを数える
     e, a = np.array(expected) > 127, np.array(actual) > 127
@@ -98,7 +105,7 @@ def main():
     noto = bf.filled_codes(noto_list)  # Noto の字形のまま入れた字 (noto-glyphs-jp.txt (または --noto-list) と noto-latin-glyphs.txt)
     glyphs = {c: g for c, g in glyphs.items() if bf.source_of(c) not in noto}
     with Pool(initializer=init, initargs=(str(base / font_name), width, caps)) as pool:
-        results = pool.map(check, glyphs.items(), chunksize=128)
+        results = pool.map(check, [(c, g, bf.HEADLINE_ENDS.get(c, ())) for c, g in glyphs.items()], chunksize=128)
     bad = sorted([r for r in results if r[1] > LIMIT], key=lambda r: -r[1])
     print(f"{font_name}: checked {len(results)} glyphs; more than {LIMIT} points differ: {len(bad)}")
     print(" ".join(f"{bf.label(c)}:{n}" for c, n in bad[:40]))

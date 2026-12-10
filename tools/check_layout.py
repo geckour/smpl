@@ -2,14 +2,14 @@
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
 #       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
-#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
 #             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
 #                 中心線のデータの送り幅) / 2)、英字の組と重なる結合文字は元と形の位置がずれている (alphabets.shared_marks) ので、
 #                 その分を足して比べる。記号 (送り 0) は切れ目の中の直前の送り幅のある字から、切れ目の中のほかの送り幅のある字は規則が
-#                 足したずらしだけを比べる (12-10 から)。ただし、元のフォントでもこのフォントでも付けていない記号 (どちらも dx・dy が 0。句読点の後ろの
-#                 記号など。字の送りの後ろに置かれるだけで、このフォントでは送り幅を広げた分ずれる。英字の組の付かない記号と同じ) は良しとする
+#                 足したずらしだけを比べる (12-10 から)。切れ目の頭にある送り 0 の字 (ベンガルの দ্ধ の部品) は、前の切れ目の字からも
+#                 測る (12-10 から)。ただし、元のフォントでもこのフォントでも付けていない記号 (どちらも dx・dy が 0。句読点の後ろの記号など。字の送りの後ろに置かれるだけで、このフォントでは送り幅を広げた分ずれる。英字の組の付かない記号と同じ) は良しとする
 #   食い違いが LIMIT 単位を超える行があれば、終了コード 1
 #   文字ごとのファミリー (タイ・ラオなど。12-10 から) は --alphabets=Thai のように、そのファミリーの文字を渡す (既定は字数の少ないアルファベットの 5 つ)
 # 使い方: ~/.venvs/plabo/bin/python -I tools/check_layout.py build PlaboLineDraftJP-Regular.ttf … [--alphabets=Thai]
@@ -32,7 +32,9 @@ DEFAULT_FEATURES = {"ccmp", "locl", "rlig", "liga", "clig", "calt", "kern", "mar
 
 
 # OpenType の script のタグ → HarfBuzz に渡す ISO 15924 の名前 (ここにないものは、タグの頭を大文字にしたもの)
-ISO_SCRIPTS = {"lao ": "Laoo"}
+ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng"}
+# その文字だけに足す文 (文字の名前 → 字のコードポイントから行を作る関数)。下の bengali_lines
+EXTRA_LINES = {}
 
 
 def shape(font_path, lines, features=None, script=None):
@@ -59,7 +61,30 @@ def positions(glyphs):
     return result
 
 
-def cases(source: TTFont, codes, shared):
+def bengali_lines(codes):
+    """ベンガル文字の結合子音などの文 (12-10 から): 子音 + ্ + 子音 の全部・レフ (র্ + 子音 + 母音記号)・ヤファラ・ラファラ・子音 3 つ・
+    結合子音 + 母音記号・子音 + 母音記号・ZWJ と ZWNJ を挟んだ形。字と記号の行 (cases) だけでは、結合子音の置き換えを通らないため"""
+    have = set(codes)
+    cons = [chr(c) for c in list(range(0x0995, 0x09BA)) + [0x09DC, 0x09DD, 0x09DF] if c in have and unicodedata.category(chr(c)) == "Lo"]
+    signs = [chr(c) for c in (0x09BE, 0x09BF, 0x09C0, 0x09C1, 0x09C2, 0x09C3, 0x09C4, 0x09C7, 0x09C8, 0x09CB, 0x09CC, 0x09D7, 0x0981, 0x0982, 0x0983)
+             if c in have]
+    virama, ra, ya = "\u09CD", "\u09B0", "\u09AF"
+    lines = [a + virama + b for a in cons for b in cons]
+    lines += [ra + virama + c + s for c in cons for s in ("", "\u09BF", "\u09C0", "\u09BE", "\u09CB")]
+    lines += [c + virama + ya + s for c in cons for s in ("", "\u09BE", "\u09C7")]
+    lines += [c + virama + ra + s for c in cons for s in ("", "\u09C1", "\u09C2", "\u09C3")]
+    lines += [a + virama + b + virama + c for a, b in ("কষ", "নত", "নদ", "সত", "জঞ", "মপ", "ঙক", "নড") for c in (ra, ya, "\u09AC", "\u09A3")]
+    lines += [a + virama + b + s for a, b in ("কষ", "ঙগ", "জঞ", "হম", "তত", "ষণ", "শচ", "দধ") for s in signs]
+    lines += [c + s for c in cons for s in signs]
+    lines += [ra + "\u200D" + virama + ya, ra + virama + "\u200D" + ya, "ত" + virama + "\u200D", "ক" + virama + "\u200C" + "ষ",
+              "ক" + "\u200D" + virama + "ষ"]
+    return lines
+
+
+EXTRA_LINES["Bengali"] = bengali_lines
+
+
+def cases(source: TTFont, codes, shared, name=None):
     """[(文の行, feature)]"""
     marks = [c for c in list(codes) + list(shared) if unicodedata.category(chr(c)).startswith("M")]
     bases = [c for c in codes if not unicodedata.category(chr(c)).startswith("M")]
@@ -68,6 +93,8 @@ def cases(source: TTFont, codes, shared):
     lines = [chr(b) for b in bases] + [chr(b) + chr(m) for b in bases for m in marks
                                        if not (m in shared and not unicodedata.category(chr(b)).startswith("L"))]
     lines += ["".join(chr(a) + chr(b) for b in bases) for a in bases]
+    if name in EXTRA_LINES:
+        lines += EXTRA_LINES[name](codes)
     result = [(lines, None)]
     tags = sorted({r.FeatureTag for r in source["GSUB"].table.FeatureList.FeatureRecord}) if "GSUB" in source else []
     for tag in tags:
@@ -103,7 +130,7 @@ def main():
             ours = line.split("\t")[1]
             rename[ours[len(tag) + 1:]] = ours
         moves = {bf.glyph_name(c): delta for c, delta in shared.items()}
-        expected = [(lines, features, shape(path, lines, features, tag)) for lines, features in cases(source, codes, shared)]
+        expected = [(lines, features, shape(path, lines, features, tag)) for lines, features in cases(source, codes, shared, name)]
         scripts.append((name, source, rename, moves, expected, tag))
     failed = False
     for font_name in names:
@@ -150,6 +177,16 @@ def main():
                                 # 間の字の送り幅を広げた分だけ離れる (送りは上で見ている)。規則が足したずらしだけを比べる
                                 dx, dy = got[i]["dx"] - src[i]["dx"], got[i]["dy"] - src[i]["dy"]
                             unattached = i != b and src[i]["ax"] == 0 and not (src[i]["dx"] or src[i]["dy"] or got[i]["dx"] or got[i]["dy"])
+                            if max(abs(dx), abs(dy)) > LIMIT and src[i]["ax"] == 0 and not any(j < i and src[j]["ax"] != 0 for j in members):
+                                # 切れ目の頭にある送り 0 の字 (ベンガルの দ্ধ の部品など。12-10): HarfBuzz が次の母音記号と同じ切れ目に入れるが、
+                                # 実際は前の切れ目の字 (ধ্ の半分の形) に重ねて置く。前の送り幅のある字から測っても比べ、合えばよしとする
+                                prev = max((j for j in range(i) if src[j]["ax"] != 0), default=None)
+                                if prev is not None:
+                                    px, py = offset(prev)
+                                    ex = (got_pos[i][0] + ox - got_pos[prev][0] - px) - (src_pos[i][0] - src_pos[prev][0])
+                                    ey = (got_pos[i][1] + oy - got_pos[prev][1] - py) - (src_pos[i][1] - src_pos[prev][1])
+                                    if max(abs(ex), abs(ey)) <= LIMIT:
+                                        dx, dy = ex, ey
                             if max(abs(dx), abs(dy)) > LIMIT and not unattached:
                                 placement += 1
                                 if len(examples) < 8:

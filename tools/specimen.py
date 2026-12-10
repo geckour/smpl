@@ -11,7 +11,7 @@
 #             (行の中心に細い線。フォントのファイル名を渡すと、そのフォントの Regular の名前の代わりに使う)
 #   alphabets: 字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・エチオピア。12-10 から): 元の Thin と 3 つの太さの
 #             字母と語 → alphabets.png・全部の字を元の字形に重ねたもの → alphabets-chars.png
-#   scripts: 文字ごとのファミリー (Thai・ThaiLooped・Lao・LaoLooped。12-10 から): 同じく、ファミリーごとのフォントで → scripts.png・scripts-chars.png
+#   scripts: 文字ごとのファミリー (Thai・ThaiLooped・Lao・LaoLooped・Bengali。12-10 から): 同じく、ファミリーごとのフォントで → scripts.png・scripts-chars.png
 # 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical|alphabets|scripts [可変フォント|前のフォント] [--family=JP]
 #   --family: 地域ごとのファミリー (JP・KR・SC・TC・HK。既定は JP。12-09 から Noto と同じ分け方) と文字ごとのファミリー (Thai など。vertical は
 #             ない)。overview・variable・vertical は、その
@@ -41,16 +41,19 @@ FAMILY_TEXT = {
     "HK": ["今個週末我哋去圖書館睇書，寫一篇關於語言同文化嘅文章。", "「你好！」佢話：「今日天氣好好，我哋一齊去公園啦！」 骨直令門說這過邊銀錢鳥龍馬車"],
 }
 # 文字ごとのファミリー (12-10 から)。文は私が選んだもの: タイは 44 の子音を全部使う詩の初めの 4 行と、記号の付き方が変わる語 (ญ ฐ の下の部分が
-# 取れる・ป ฝ ฟ の横で声調記号が左へ寄る など)。ラオは子音の並び・記号・地名とあいさつ。英字の記号の組 (“ ” – … × など) も並べる
+# 取れる・ป ฝ ฟ の横で声調記号が左へ寄る など)。ラオは子音の並び・記号・地名とあいさつ。ベンガルは国歌の 1 行目・世界人権宣言の第 1 条の初め・
+# 結合子音・母音と数字 (元のフォントにコンマがないので、コンマは入れない)。英字の記号の組 (“ ” – … × など) も並べる
 THAI_TEXT = ["เป็นมนุษย์สุดประเสริฐเลิศคุณค่า กว่าบรรดาฝูงสัตว์เดรัจฉาน", "จงฝ่าฟันพัฒนาวิชาการ อย่าล้างผลาญฤๅเข่นฆ่าบีฑาใคร",
              "ญุ ฐู ปั้น ฝั่ง ฟ้า น้ำ กำ ป่ ป้ ป๊ ป๋ สวัสดี ๑๒๓๔๕ ฿100 ◌ั ◌ิ ◌ุ"]
 LAO_TEXT = ["ກຂຄງຈສຊຍດຕຖທນບປຜຝພຟມຢຣລວຫອຮ ໜ ໝ ຫຼ", "ກິ ກີ ກຶ ກື ກຸ ກູ ກົ ກັ ກ່ ກ້ ກ໊ ກ໋ ກຳ ປີ່ ຟ້າ ນ້ຳ ◌ິ ◌ຸ",
             "ສະບາຍດີ ຂອບໃຈ ພາສາລາວ ວຽງຈັນ ຫຼວງພະບາງ ໑໒໓໔໕ ₭100"]
+BENGALI_TEXT = ["আমার সোনার বাংলা আমি তোমায় ভালোবাসি।", "সমস্ত মানুষ স্বাধীনভাবে সমান মর্যাদা এবং অধিকার নিয়ে জন্মগ্রহণ করে।",
+                "ক্ষ জ্ঞ ঙ্ক ন্ত্র স্ত্র ক্ত দ্ধ হ্ম ষ্ণ শ্চ ত্ত ঞ্জ র্ক ক্র ক্য  অ আ ই ঈ উ ঊ ঋ এ ঐ ও ঔ  ০১২৩৪৫৬৭৮৯ ৳১০০"]
 SHARED_TEXT = "“Quote” ‘single’ – — … × ÷ ± ° № ™ © ® € £ ¥ ¶ § † ‡ • ‰ ′ ″"
-for _name, _text in (("Thai", THAI_TEXT), ("ThaiLooped", THAI_TEXT), ("Lao", LAO_TEXT), ("LaoLooped", LAO_TEXT)):
+for _name, _text in (("Thai", THAI_TEXT), ("ThaiLooped", THAI_TEXT), ("Lao", LAO_TEXT), ("LaoLooped", LAO_TEXT), ("Bengali", BENGALI_TEXT)):
     FAMILY_TEXT[_name] = _text + [SHARED_TEXT]
 # 塗りの字の一覧 (overview・variable)。文字ごとのファミリーは、英字の記号の組の一覧
-NOTO_LIST = "noto-glyphs-latinshared.txt" if FAMILY in ("Thai", "ThaiLooped", "Lao", "LaoLooped") else f"noto-glyphs-{FAMILY.lower()}.txt"
+NOTO_LIST = "noto-glyphs-latinshared.txt" if FAMILY in ("Thai", "ThaiLooped", "Lao", "LaoLooped", "Bengali") else f"noto-glyphs-{FAMILY.lower()}.txt"
 label_font = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc", 18)  # 見出しだけ (日本語を書くため)
 
 
@@ -141,7 +144,8 @@ def overview():
 
 # 可変フォントの見本の文 (文字ごとのファミリー。既定は CJK の文)
 VARIABLE_TEXT = {"Thai": ("Aa Rg & สวัสดี ภาษาไทย ปั้น ญุ", "กขค Wx ฟ้า"), "ThaiLooped": ("Aa Rg & สวัสดี ภาษาไทย ปั้น ญุ", "กขค Wx ฟ้า"),
-                 "Lao": ("Aa Rg & ສະບາຍດີ ພາສາລາວ ປີ່", "ກຂຄ Wx ຟ້າ"), "LaoLooped": ("Aa Rg & ສະບາຍດີ ພາສາລາວ ປີ່", "ກຂຄ Wx ຟ້າ")}
+                 "Lao": ("Aa Rg & ສະບາຍດີ ພາສາລາວ ປີ່", "ກຂຄ Wx ຟ້າ"), "LaoLooped": ("Aa Rg & ສະບາຍດີ ພາສາລາວ ປີ່", "ກຂຄ Wx ຟ້າ"),
+                 "Bengali": ("Aa Rg & বাংলা ভাষা ক্ষ", "কখগ Wx স্বা")}
 
 
 def variable():
@@ -325,7 +329,7 @@ ALPHABET_TEXT = [
 # 文字ごとのファミリーの見本の文 (scripts。ALPHABET_TEXT と同じ形)
 SCRIPT_TEXT = [(name, heading, [(t, None) for t in text]) for name, heading, text in (
     ("Thai", "タイ・輪のない形", THAI_TEXT), ("ThaiLooped", "タイ・輪のある形", THAI_TEXT),
-    ("Lao", "ラオ・輪のない形", LAO_TEXT), ("LaoLooped", "ラオ・輪のある形", LAO_TEXT))]
+    ("Lao", "ラオ・輪のない形", LAO_TEXT), ("LaoLooped", "ラオ・輪のある形", LAO_TEXT), ("Bengali", "ベンガル", BENGALI_TEXT))]
 
 
 def script_sheets(entries, out_stem, font_stem, heading_suffix=""):

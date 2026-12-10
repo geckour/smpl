@@ -27,9 +27,10 @@ def width_at(weight: float) -> float:
 
 
 def deviation(task):
-    code, polylines, proportional, coordinates, width = task
+    code, polylines, proportional, coordinates, width, ends = task
     shift = max(0.0, width - bf.THIN_STEM) / 2 if proportional else 0.0
-    expected = [p for contour in bf.evaluate(bf.stroke_templates(polylines), width / 2, shift) for p in contour]
+    # 横線でつながる文字 (ベンガル文字。12-10 から) の延ばす横線の端も、組み立てと同じく型の上で延ばす
+    expected = [p for contour in bf.evaluate(bf.extend_ends(bf.stroke_templates(polylines), ends), width / 2, shift) for p in contour]
     if len(expected) != len(coordinates):
         return code, float("inf")
     return code, max((max(abs(x - ex), abs(y - ey)) for (x, y), (ex, ey) in zip(coordinates, expected)), default=0.0)
@@ -53,7 +54,7 @@ def main():
             if bf.source_of(code) in noto or bf.glyph_name(code) not in names or not polylines:
                 continue
             coordinates, _, _ = glyf[bf.glyph_name(code)].getCoordinates(glyf)
-            tasks.append((code, polylines, proportional, [tuple(p) for p in coordinates], width))
+            tasks.append((code, polylines, proportional, [tuple(p) for p in coordinates], width, bf.HEADLINE_ENDS.get(code, ())))
         with Pool() as pool:
             results = pool.map(deviation, tasks, chunksize=64)
         bad = sorted([r for r in results if r[1] > LIMIT], key=lambda r: -r[1])
