@@ -29,7 +29,7 @@ def width_at(weight: float) -> float:
 def deviation(task):
     code, polylines, proportional, coordinates, width, ends = task
     shift = max(0.0, width - bf.THIN_STEM) / 2 if proportional else 0.0
-    # 横線でつながる文字 (ベンガル文字。12-10 から) の延ばす横線の端も、組み立てと同じく型の上で延ばす
+    # 横線でつながる文字 (ベンガル文字とデーヴァナーガリー。12-10 から) の延ばす横線の端も、組み立てと同じく型の上で延ばす
     expected = [p for contour in bf.evaluate(bf.extend_ends(bf.stroke_templates(polylines), ends), width / 2, shift) for p in contour]
     if len(expected) != len(coordinates):
         return code, float("inf")

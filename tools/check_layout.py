@@ -2,14 +2,14 @@
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
 #       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
-#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字とデーヴァナーガリーは、結合子音などの行も足す (EXTRA_LINES。12-10 から)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
 #             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
 #                 中心線のデータの送り幅) / 2)、英字の組と重なる結合文字は元と形の位置がずれている (alphabets.shared_marks) ので、
 #                 その分を足して比べる。記号 (送り 0) は切れ目の中の直前の送り幅のある字から、切れ目の中のほかの送り幅のある字は規則が
 #                 足したずらしだけを比べる (12-10 から)。切れ目の頭にある送り 0 の字 (ベンガルの দ্ধ の部品) は、前の切れ目の字からも
-#                 測る (12-10 から)。ただし、元のフォントでもこのフォントでも付けていない記号 (どちらも dx・dy が 0。句読点の後ろの記号など。字の送りの後ろに置かれるだけで、このフォントでは送り幅を広げた分ずれる。英字の組の付かない記号と同じ) は良しとする
+#                 測る (12-10 から)。ただし、元のフォントでもこのフォントでも x を合わせていない記号 (どちらも dx が 0 で、dy が同じ。句読点の後ろの記号・デーヴァナーガリーのヴェーダの記号など。字の送りの後ろに置かれるだけで、このフォントでは送り幅を広げた分ずれる。英字の組の付かない記号と同じ) は良しとする
 #   食い違いが LIMIT 単位を超える行があれば、終了コード 1
 #   文字ごとのファミリー (タイ・ラオなど。12-10 から) は --alphabets=Thai のように、そのファミリーの文字を渡す (既定は字数の少ないアルファベットの 5 つ)
 # 使い方: ~/.venvs/plabo/bin/python -I tools/check_layout.py build PlaboLineDraftJP-Regular.ttf … [--alphabets=Thai]
@@ -32,7 +32,7 @@ DEFAULT_FEATURES = {"ccmp", "locl", "rlig", "liga", "clig", "calt", "kern", "mar
 
 
 # OpenType の script のタグ → HarfBuzz に渡す ISO 15924 の名前 (ここにないものは、タグの頭を大文字にしたもの)
-ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng"}
+ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva"}
 # その文字だけに足す文 (文字の名前 → 字のコードポイントから行を作る関数)。下の bengali_lines
 EXTRA_LINES = {}
 
@@ -82,6 +82,28 @@ def bengali_lines(codes):
 
 
 EXTRA_LINES["Bengali"] = bengali_lines
+
+
+def devanagari_lines(codes):
+    """デーヴァナーガリーの結合子音などの文 (12-10 から): 子音 + ् + 子音 の全部・レフ (र् + 子音 + 母音記号)・子音 + ् + र と य・子音 3 つ・
+    結合子音 + 母音記号・子音 + 母音記号・र + ु ू・ZWJ と ZWNJ を挟んだ形 (半分の形・睫毛形の र など)"""
+    have = set(codes)
+    cons = [chr(c) for c in list(range(0x0915, 0x093A)) + list(range(0x0958, 0x0960)) if c in have and unicodedata.category(chr(c)) == "Lo"]
+    signs = [chr(c) for c in list(range(0x093E, 0x094D)) + [0x0962, 0x0963, 0x0901, 0x0902, 0x0903] if c in have and c != 0x094D]
+    virama, ra, ya = "\u094D", "\u0930", "\u092F"
+    lines = [a + virama + b for a in cons for b in cons]
+    lines += [ra + virama + c + s for c in cons for s in ("", "\u093F", "\u0940", "\u093E", "\u094B", "\u0902")]
+    lines += [c + virama + ya + s for c in cons for s in ("", "\u093E", "\u0947")]
+    lines += [c + virama + ra + s for c in cons for s in ("", "\u093F", "\u0941", "\u0942", "\u0943")]
+    lines += [a + virama + b + virama + c for a, b in ("कष", "नत", "सत", "जञ", "दध", "दय", "हम", "शच", "षट", "ङक") for c in (ra, ya, "\u0935", "\u092E")]
+    lines += [a + virama + b + s for a, b in ("कष", "जञ", "तत", "दद", "दध", "दव", "हम", "हय", "शर", "टट", "डड", "ठठ") for s in signs]
+    lines += [c + s for c in cons for s in signs]
+    lines += [ra + "\u0941", ra + "\u0942", "\u0930\u094D\u200D\u092F", "\u0930\u200D\u094D\u092F", "\u0915\u094D\u200D\u0937",
+              "\u0915\u094D\u200C\u0937", "\u0915\u094D\u200D", "\u0924\u094D\u200D\u0924", "\u0926\u094D\u200C\u0927"]
+    return lines
+
+
+EXTRA_LINES["Devanagari"] = devanagari_lines
 
 
 def cases(source: TTFont, codes, shared, name=None):
@@ -176,7 +198,9 @@ def main():
                                 # 切れ目の中の送り幅のある字 (タイの ำ を分けた า・ラオの ຺ など。12-10): 土台の字に付けず、ペンの位置に並ぶので、
                                 # 間の字の送り幅を広げた分だけ離れる (送りは上で見ている)。規則が足したずらしだけを比べる
                                 dx, dy = got[i]["dx"] - src[i]["dx"], got[i]["dy"] - src[i]["dy"]
-                            unattached = i != b and src[i]["ax"] == 0 and not (src[i]["dx"] or src[i]["dy"] or got[i]["dx"] or got[i]["dy"])
+                            # x を合わせる規則がどちらにもなく、縦のずらしが同じ記号 (デーヴァナーガリーのヴェーダの記号は dy だけ。12-10 から) も、付けていない
+                            # 記号と同じ扱い (前の字の後ろのペンの位置に置かれ、送り幅を広げた分だけ寄る)
+                            unattached = i != b and src[i]["ax"] == 0 and not (src[i]["dx"] or got[i]["dx"]) and src[i]["dy"] == got[i]["dy"]
                             if max(abs(dx), abs(dy)) > LIMIT and src[i]["ax"] == 0 and not any(j < i and src[j]["ax"] != 0 for j in members):
                                 # 切れ目の頭にある送り 0 の字 (ベンガルの দ্ধ の部品など。12-10): HarfBuzz が次の母音記号と同じ切れ目に入れるが、
                                 # 実際は前の切れ目の字 (ধ্ の半分の形) に重ねて置く。前の送り幅のある字から測っても比べ、合えばよしとする

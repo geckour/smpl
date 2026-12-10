@@ -1,15 +1,15 @@
 #!/bin/bash
-# 地域ごとのファミリー (JP・KR・SC・TC・HK) と文字ごとのファミリー (Thai・ThaiLooped・Lao・LaoLooped・Bengali。12-10 から) で 3 つの太さと可変フォントを
+# 地域ごとのファミリー (JP・KR・SC・TC・HK) と文字ごとのファミリー (Thai・ThaiLooped・Lao・LaoLooped・Bengali・Devanagari。12-10 から) で 3 つの太さと可変フォントを
 # 組み立て (線端は平ら・角は尖らせる・塗りの字は Noto の字形)、字ごとに検査し、見本を描く。出力は build/
 # (中心線は tools/glyphs.sh で、塗りの字の一覧は tools/filled.py で、先に書いておく)
-# 使い方: リポジトリのどこからでも bash tools/all.sh [ファミリー …] (既定は 10 とも。Python は PYTHON で変えられる。既定は ~/.venvs/plabo の Python)
+# 使い方: リポジトリのどこからでも bash tools/all.sh [ファミリー …] (既定は 11 とも。Python は PYTHON で変えられる。既定は ~/.venvs/plabo の Python)
 set -eo pipefail
 cd "$(dirname "$0")/.."
 F=tools; N=fonts; B=build; P="${PYTHON:-$HOME/.venvs/plabo/bin/python} -I"
 # 文字ごとのファミリー (12-10 から。あなたの「1: a」「2: a」= 日本語より選べるフォントが少ない文字を、文字ごとに別のファミリー (英字 + その文字) で足す、
-# と「c で進めてください」= タイ・ラオは輪のない形と輪のある形を別のファミリーに。ベンガル文字は 12-10 のあなたの「a で進めてください」。
+# と「c で進めてください」= タイ・ラオは輪のない形と輪のある形を別のファミリーに。ベンガル文字とデーヴァナーガリーは 12-10 のあなたの「a で進めてください」。
 # tools/alphabets.py の FAMILIES と同じ)
-SCRIPT_FAMILIES="Thai ThaiLooped Lao LaoLooped Bengali"
+SCRIPT_FAMILIES="Thai ThaiLooped Lao LaoLooped Bengali Devanagari"
 is_script() { [[ " $SCRIPT_FAMILIES " == *" $1 "* ]]; }
 # ファミリーの組 (12-09 から Noto と同じ分け方。あなたの「1: c」「Noto の分け方を踏襲したいです」)。同じ字は前の組が勝つ。
 # alphabets = 字数の少ないアルファベット (12-10 から。5 つのファミリーに共通。あなたの「どちらもおすすめの形で進めてください」)。
@@ -83,7 +83,7 @@ if [ $# -eq 0 ] || [[ " $* " == *" JP "* ]]; then
   $P $F/specimen.py $B alphabets
 fi
 # 文字ごとのファミリーの文字の見本 (元の Thin と 3 つの太さ・全部の字を元の字形に重ねたもの。そろっているファミリーで)
-if [ $# -eq 0 ] || [[ " $* " == *" Thai"* ]] || [[ " $* " == *" Lao"* ]] || [[ " $* " == *" Bengali "* ]]; then
+if [ $# -eq 0 ] || [[ " $* " == *" Thai"* ]] || [[ " $* " == *" Lao"* ]] || [[ " $* " == *" Bengali "* ]] || [[ " $* " == *" Devanagari "* ]]; then
   $P $F/specimen.py $B scripts
 fi
 echo "=== done $(date '+%H:%M')"

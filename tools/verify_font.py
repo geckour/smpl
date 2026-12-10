@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import build_font as bf  # noqa: E402
 
 EM = 150  # 1 em の点の数
-CW, CH = 220, 220
+CW, CH = 220, 260  # 基線の下 600 単位まで (12-10 から。デーヴァナーガリーの下の記号 ॣ は −355 まで届き、220 では絵の下の端で切れて食い違いに数えた)
 BX, BY = 30, 170
 LIMIT = 10  # これより多く食い違う字を挙げる (点。縁の 2 点までのずれは数えない)
 FONT = None
@@ -78,7 +78,7 @@ def check(item):
                 draw.ellipse((x - r, y - r, x + r, y + r), fill=255)
             else:
                 masking.ellipse((x - reach, y - reach, x + reach, y + reach), fill=255)
-    # 横線でつながる文字 (ベンガル文字。12-10 から) の延ばす横線の端: 端から (ずらし + 太さの半分) だけ延ばした線も描く (build_font.extend_ends。
+    # 横線でつながる文字 (ベンガル文字とデーヴァナーガリー。12-10 から) の延ばす横線の端: 端から (ずらし + 太さの半分) だけ延ばした線も描く (build_font.extend_ends。
     # 延ばす長さが、頂点のまわりの比べない範囲を超えることがあるため)
     if CAPS == "flat-miter":
         for (px, py), (ux, uy), offset in ends:

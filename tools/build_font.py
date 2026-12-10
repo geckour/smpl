@@ -6,7 +6,7 @@
 #           「Plabo Line Draft JP」「… KR」「… SC」「… TC」「… HK」にする (all.sh)
 #   --sets: 読むデータ (build/<名前>.txt。read_set)。latin は英字 (送り幅を太さに合わせて広げる)、latinshared は英字の記号の組 (英字と同じ。
 #           12-10 から。文字ごとのファミリーにだけ入れる)、alphabets は字数の少ないアルファベット (英字と同じ。12-10 から)、alpha-<文字>・
-#           alpha-<文字>-forms は文字ごとのファミリーの文字 (タイ・ラオ・ベンガルなど。英字と同じ。12-10 から。alpha-bengali… は、横線の端を
+#           alpha-<文字>-forms は文字ごとのファミリーの文字 (タイ・ラオ・ベンガル・デーヴァナーガリーなど。英字と同じ。12-10 から。alpha-bengali…・alpha-devanagari… は、横線の端を
 #           延ばして隣の字とつなぐ。HEADLINE_SETS)、hangul はハングル (送り幅 920 をどの太さでも
 #           変えない。12-09 のあなたの「1: a」)、ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントから (全角・半角の幅の字は
 #           送り幅を変えない)。同じ字は、前に書いたものが勝つ。ファミリーごとの組は all.sh。CJK の組がなければ、著作権の欄に Adobe の表示を入れない
@@ -103,12 +103,14 @@ NOTDEF = [(True, [(100, 0), (500, 0), (500, 700), (100, 700)])]
 
 
 PROPORTIONAL_SETS = ("latin", "alphabets", "alpha-")  # 英字と同じ送り幅の決まりの組 (名前の頭)
-# 横線で隣の字とつながる文字 (ベンガル文字。12-10 から。あなたの「a で進めてください」= 試作 B の形。延ばす決まりは私の判断): 送り幅は英字と同じく広げ、横線の端のうち字の左右の端に
-# 届くもの (元のフォントで隣の字と重なるもの) を、どの太さでも送り幅の外へ HEADLINE_OVERLAP だけ出るまで延ばして、隣の字の横線とつなぐ
-HEADLINE_SETS = ("alpha-bengali",)  # 組の名前の頭
-HEADLINE_Y = (580, 610)  # 横線の中心線の高さ (フォントの単位。Noto Sans Bengali Thin の横線 586〜607 の真ん中は 595)
+# 横線で隣の字とつながる文字 (ベンガル文字とデーヴァナーガリー。12-10 から。ベンガルはあなたの「a で進めてください」= 試作 B の形。延ばす決まりと、
+# それをデーヴァナーガリーにも当てたのは私の判断で、その試作をあなたの「a で進めてください」で組み込んだ): 送り幅は英字と同じく広げ、横線の端のうち字の左右の端に
+# 届くもの (元のフォントで隣の字と重なるもの) を、どの太さでも送り幅の外へ元と同じだけ出るまで延ばして、隣の字の横線とつなぐ。
+# 組の名前の頭 → (横線の中心線の高さの範囲 (フォントの単位), (左のはみ出し, 右のはみ出し)) (どちらも元の Thin の横線から):
+# ベンガル (横線 586〜607・左右に 10 はみ出す)・デーヴァナーガリー (横線 596〜622・左は字の端ちょうど・右に 15 はみ出す)
+HEADLINES = {"alpha-bengali": ((580, 610), (10, 10)), "alpha-devanagari": ((595, 625), (0, 15))}
+HEADLINE_SETS = tuple(HEADLINES)  # 組の名前の頭
 HEADLINE_NEAR = 40  # 字の端からこの内側までにある端を延ばす (ঙ のように、元でも端まで届かない横線は延ばさない)
-HEADLINE_OVERLAP = 10  # 延ばした端が送り幅の外へ出る長さ (元の Thin の横線と同じ。隣の字と 2 倍重なる)
 HEADLINE_STUB = 5  # 斜めに終わる端 (া শ ে の頭など。元の曲線が縦線へ下りる形) に足す水平の線の長さ (延ばす前)
 HEADLINE_ENDS = {}  # 字 → [(端の点, 延ばす向き (x は ±1), 基点のずらし)]。read_set が入れる (読むのは親のプロセスだけ。仕事には ends で渡す)
 
@@ -121,18 +123,18 @@ def read_set(base: Path, name: str):
     for key, (advance, polylines, proportional) in glyphs.items():
         HEADLINE_ENDS.pop(key, None)
         if name.startswith(HEADLINE_SETS) and advance > 0 and proportional:
-            polylines, ends = headline_ends(advance, polylines)
+            polylines, ends = headline_ends(advance, polylines, *next(v for k, v in HEADLINES.items() if name.startswith(k)))
             glyphs[key] = (advance, polylines, proportional)
             if ends:
                 HEADLINE_ENDS[key] = ends
     return glyphs
 
 
-def headline_ends(advance, polylines):
-    """横線でつながる文字の字の、延ばす横線の端: 横線の高さ (HEADLINE_Y) で、字の左右の端から HEADLINE_NEAR の内側 (外は HEADLINE_OVERLAP
-    まで) にある、ほかの線とつながらない線の端。外へ向かう水平に近い端はその向きに延ばし、斜めの端は水平の線 (HEADLINE_STUB) を足して、その先を
+def headline_ends(advance, polylines, heights, overlaps):
+    """横線でつながる文字の字の、延ばす横線の端: 横線の高さ (heights) で、字の左右の端から HEADLINE_NEAR の内側 (外は、その側のはみ出し
+    (overlaps) まで) にある、ほかの線とつながらない線の端。外へ向かう水平に近い端はその向きに延ばし、斜めの端は水平の線 (HEADLINE_STUB) を足して、その先を
     延ばす。返すのは (足した線を含む線の並び, [(端の点, 延ばす向き, 基点のずらし)])。太さの半分 h の型では、端が (基点のずらし + h) × 向き
-    だけ動き、送り幅を広げて右へ (h - THIN_STEM / 2) ずらした字の端から HEADLINE_OVERLAP だけ外へ出る (extend_ends)"""
+    だけ動き、送り幅を広げて右へ (h - THIN_STEM / 2) ずらした字の端から、その側のはみ出しだけ外へ出る (extend_ends)"""
     counts = {}
     for _, points in polylines:
         for p in points:
@@ -142,11 +144,11 @@ def headline_ends(advance, polylines):
         if closed or len(points) < 2:
             continue
         for p, q in ((points[0], points[1]), (points[-1], points[-2])):
-            if counts[p] > 1 or not HEADLINE_Y[0] <= p[1] <= HEADLINE_Y[1]:
+            if counts[p] > 1 or not heights[0] <= p[1] <= heights[1]:
                 continue
-            if -HEADLINE_OVERLAP <= p[0] <= HEADLINE_NEAR:
+            if -overlaps[0] <= p[0] <= HEADLINE_NEAR:
                 side = -1
-            elif advance - HEADLINE_NEAR <= p[0] <= advance + HEADLINE_OVERLAP:
+            elif advance - HEADLINE_NEAR <= p[0] <= advance + overlaps[1]:
                 side = 1
             else:
                 continue
@@ -157,7 +159,7 @@ def headline_ends(advance, polylines):
                 end, direction = (p[0] + side * HEADLINE_STUB, p[1]), (side, 0.0)
                 lines.append((False, [p, end]))
             outside = end[0] - advance if side > 0 else -end[0]  # 端が字の端より外にある長さ
-            ends.append((end, direction, HEADLINE_OVERLAP - outside - THIN_STEM / 2))
+            ends.append((end, direction, overlaps[0 if side < 0 else 1] - outside - THIN_STEM / 2))
     return lines, ends
 
 
