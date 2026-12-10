@@ -2,7 +2,7 @@
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
 #       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
-#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字・シンハラ文字・ミャンマー文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字・シンハラ文字・ミャンマー文字・クメール文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
 #             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
@@ -167,6 +167,25 @@ def myanmar_lines(codes):
 
 
 EXTRA_LINES["Myanmar"] = myanmar_lines
+
+
+def khmer_lines(codes):
+    """クメール文字の文 (12-11 から。ほかのインド系と字の並びが違うので、新しく作る): 子音 + ្ + 子音 (下に付く形)・子音 + ្ + 子音 + 母音記号・
+    子音 + ្ + 子音 + ្ + 子音・子音 + 母音記号や記号・子音 + レジスターの記号 (៉ ៊) + 母音記号"""
+    have = set(codes)
+    cons = [chr(c) for c in range(0x1780, 0x17A3) if c in have]
+    vowels = [chr(c) for c in range(0x17B6, 0x17C6) if c in have]
+    signs = [chr(c) for c in list(range(0x17C6, 0x17D2)) + [0x17D3, 0x17DD] if c in have]
+    coeng = "\u17D2"
+    lines = [a + coeng + b for a in cons for b in cons]
+    lines += [a + coeng + b + v for a in cons for b in ("\u1780", "\u1784", "\u178F", "\u1798", "\u179A", "\u179B", "\u179C", "\u179F") for v in ("\u17B6", "\u17B7", "\u17BB", "\u17C1", "\u17C4")]
+    lines += [a + coeng + b + coeng + c for a in ("\u179F", "\u1784", "\u1793") for b in cons for c in ("\u179A", "\u1799", "\u179C")]
+    lines += [c + v for c in cons for v in vowels + signs]
+    lines += [c + r + v for c in cons for r in ("\u17C9", "\u17CA") for v in ("", "\u17B7", "\u17B8", "\u17B9", "\u17BA", "\u17BE")]
+    return lines
+
+
+EXTRA_LINES["Khmer"] = khmer_lines
 
 
 def cases(source: TTFont, codes, shared, name=None):

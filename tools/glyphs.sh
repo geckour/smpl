@@ -1,6 +1,6 @@
 #!/bin/bash
 # 中心線を書き出す: 英字の組 (Noto Sans Thin)・英字の記号の組 (同じ。12-10 から)・字数の少ないアルファベット (Noto Sans Hebrew・Armenian・
-# Georgian・Cherokee・Ethiopic Thin。12-10 から)・文字ごとのファミリー (Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala・Myanmar Thin。12-10 から)・
+# Georgian・Cherokee・Ethiopic Thin。12-10 から)・文字ごとのファミリー (Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala・Myanmar・Khmer Thin。12-10 から)・
 # 地域ごとのファミリー (JP・KR・SC・TC・HK。12-09 から Noto と同じ分け方) の字と縦書きの字形を、
 # 許容 6% で (字ごとの許容は tools/tolerances.tsv)。
 # 出力は build/。比べる見本のために、英字の組とかなを許容 3%・2% でも書き出す
@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 F=tools; N=fonts; O=build; P="${PYTHON:-$HOME/.venvs/plabo/bin/python} -I"
 # 文字ごとのファミリー (12-10 から。英字 + その文字。tools/alphabets.py の FAMILIES・tools/all.sh の SCRIPT_FAMILIES と同じ) と地域ごとのファミリー
-SCRIPT_FAMILIES="Thai ThaiLooped Lao LaoLooped Bengali Devanagari Gujarati Gurmukhi Tamil Telugu Kannada Malayalam Oriya Sinhala Myanmar"
+SCRIPT_FAMILIES="Thai ThaiLooped Lao LaoLooped Bengali Devanagari Gujarati Gurmukhi Tamil Telugu Kannada Malayalam Oriya Sinhala Myanmar Khmer"
 REGIONS="JP KR SC TC HK"
 for A in "$@"; do
   if [[ " $SCRIPT_FAMILIES $REGIONS " != *" $A "* ]]; then
@@ -55,6 +55,8 @@ script_family() {
     # 元の字に ◌ があり、tools/tolerances.tsv に書くとほかのファミリーの ◌ にも当たるので、行は tools/tolerances-myanmar.tsv に分けて、ここでだけつなぐ
     Myanmar) cat $F/tolerances.tsv $F/tolerances-myanmar.tsv > $O/tolerances-myanmar.tsv
              TOL=$O/tolerances-myanmar.tsv alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
+    # クメール文字 (12-11 のあなたの「b で進めてください」= 試作 B): ង と太陰暦の記号 2 つの小さな塗りの点を、グジャラートと同じ引数でくり抜く (5 字形が変わる)
+    Khmer) alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
     *) alphabet $1 ;;
   esac
 }
