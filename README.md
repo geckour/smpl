@@ -12,7 +12,7 @@ Noto と同じく、地域ごとに 5 つのファミリーに分ける: JP (日
 ## 作り方
 
 ```bash
-bash tools/glyphs.sh   # 中心線を build/ に書き出す (14 分ほど)
+bash tools/glyphs.sh   # 中心線を build/ に書き出す (15 分ほど。bash tools/glyphs.sh Kannada や bash tools/glyphs.sh JP のようにファミリーを選ぶと、そのファミリーだけの字を書き出す)
 bash tools/all.sh      # ファミリーごとに 3 つの太さ (Light・Regular・Bold) と可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く (16 のファミリーで 1 時間ほど。bash tools/all.sh SC や bash tools/all.sh Thai Lao のようにファミリーを選べる)
 ```
 
