@@ -2,7 +2,7 @@
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
 #       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
-#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
 #             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
@@ -32,7 +32,7 @@ DEFAULT_FEATURES = {"ccmp", "locl", "rlig", "liga", "clig", "calt", "kern", "mar
 
 
 # OpenType の script のタグ → HarfBuzz に渡す ISO 15924 の名前 (ここにないものは、タグの頭を大文字にしたもの)
-ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva", "gjr2": "Gujr", "gur2": "Guru", "tml2": "Taml", "tel2": "Telu"}
+ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva", "gjr2": "Gujr", "gur2": "Guru", "tml2": "Taml", "tel2": "Telu", "knd2": "Knda"}
 # その文字だけに足す文 (文字の名前 → 字のコードポイントから行を作る関数)。下の bengali_lines
 EXTRA_LINES = {}
 
@@ -121,6 +121,8 @@ EXTRA_LINES["Gurmukhi"] = lambda codes: devanagari_lines(codes, 0x100, (), (0x0A
 EXTRA_LINES["Tamil"] = lambda codes: devanagari_lines(codes, 0x280, (), (0x0BD7,)) + ["\u0BB8\u0BCD\u0BB0\u0BC0", "\u0B95\u0BCD\u0BB7", "\u0BB6\u0BCD\u0BB0\u0BC0"]
 # テルグ文字 (12-11 から): 0x300 ずらして。ఀ ఄ (上に付く点) ఼ (ヌクタ) ౕ ౖ (長さの記号) はテルグだけの記号
 EXTRA_LINES["Telugu"] = lambda codes: devanagari_lines(codes, 0x300, (), (0x0C00, 0x0C04, 0x0C3C, 0x0C55, 0x0C56))
+# カンナダ文字 (12-11 から): 0x380 ずらして。಼ (ヌクタ) ೕ ೖ (長さの記号) ೳ (右上に付く点) はカンナダだけの記号
+EXTRA_LINES["Kannada"] = lambda codes: devanagari_lines(codes, 0x380, (), (0x0CBC, 0x0CD5, 0x0CD6, 0x0CF3))
 
 
 def cases(source: TTFont, codes, shared, name=None):
