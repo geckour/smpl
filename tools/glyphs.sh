@@ -1,6 +1,6 @@
 #!/bin/bash
 # 中心線を書き出す: 英字の組 (Noto Sans Thin)・英字の記号の組 (同じ。12-10 から)・字数の少ないアルファベット (Noto Sans Hebrew・Armenian・
-# Georgian・Cherokee・Ethiopic Thin。12-10 から)・文字ごとのファミリー (Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati Thin。12-10 から)・
+# Georgian・Cherokee・Ethiopic Thin。12-10 から)・文字ごとのファミリー (Noto Sans Thai・Thai Looped・Lao・Lao Looped・Bengali・Devanagari・Gujarati・Gurmukhi Thin。12-10 から)・
 # 地域ごとのファミリー (JP・KR・SC・TC・HK。12-09 から Noto と同じ分け方) の字と縦書きの字形を、
 # 許容 6% で (字ごとの許容は tools/tolerances.tsv)。
 # 出力は build/。比べる見本のために、英字の組とかなを許容 3%・2% でも書き出す
@@ -45,6 +45,8 @@ done
 # グジャラート文字 (12-10 のあなたの「a で進めてください」= 試作 B): 塗りの玉 (tools/tolerances.tsv の hollow) だけをくり抜き (--hollow-open=15。
 # ヌクタの点は残す)、くり抜いてできた小さな輪だけを 1% で引き直す (--rings=1 --rings-hollowed。6% では輪がつぶれて線になる)
 alphabet Gujarati --hollow-open=15 --rings=1 --rings-hollowed
+# グルムキー文字 (12-10 のあなたの「a で進めてください」= 試作 B): 涙形の玉を、グジャラートと同じ引数でくり抜く (細い玉は輪にならず、玉のある 16 字形のうち 8 が輪になる)
+alphabet Gurmukhi --hollow-open=15 --rings=1 --rings-hollowed
 # 地域ごとのファミリー (12-09 のあなたの「1: c」「Noto の分け方を踏襲したいです」): <地域>.txt = Noto Sans <地域> Thin の字 (KR はハングルを除く)・
 # <地域>vert.txt = 縦書きの、cmap にない縦の字形 (縦組み用のかな・右上に寄せた小書きのかな・回した ー 〜 など。charsets.py が
 # <地域>vert-glyphs.txt に書く) を字形の番号で (--glyphs)。許容は元の字のもの

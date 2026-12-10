@@ -2,7 +2,7 @@
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
 #       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
-#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
 #             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
@@ -32,7 +32,7 @@ DEFAULT_FEATURES = {"ccmp", "locl", "rlig", "liga", "clig", "calt", "kern", "mar
 
 
 # OpenType の script のタグ → HarfBuzz に渡す ISO 15924 の名前 (ここにないものは、タグの頭を大文字にしたもの)
-ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva", "gjr2": "Gujr"}
+ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva", "gjr2": "Gujr", "gur2": "Guru"}
 # その文字だけに足す文 (文字の名前 → 字のコードポイントから行を作る関数)。下の bengali_lines
 EXTRA_LINES = {}
 
@@ -108,12 +108,15 @@ def devanagari_lines(codes, offset=0, more_cons=(), more_signs=()):
     lines += [c + s for c in cons for s in signs]
     lines += [moved(t) for t in (ra + "\u0941", ra + "\u0942", "\u0930\u094D\u200D\u092F", "\u0930\u200D\u094D\u092F", "\u0915\u094D\u200D\u0937",
                                  "\u0915\u094D\u200C\u0937", "\u0915\u094D\u200D", "\u0924\u094D\u200D\u0924", "\u0926\u094D\u200C\u0927")]
-    return lines
+    # その文字にない字を含む行は外す (グルムキーには ष などがない。12-10 から。デーヴァナーガリーとグジャラートの行は変わらない)
+    return [line for line in lines if all(ord(c) in have or c in "\u200C\u200D" for c in line)]
 
 
 EXTRA_LINES["Devanagari"] = devanagari_lines
 # グジャラート文字 (12-10 から): デーヴァナーガリーと同じ文を 0x180 ずらして。ૹ (0AF9) と ૺ〜૿ (0AFA〜0AFF) はグジャラートだけの字
 EXTRA_LINES["Gujarati"] = lambda codes: devanagari_lines(codes, 0x180, (0x0AF9,), range(0x0AFA, 0x0B00))
+# グルムキー文字 (12-10 から): 0x100 ずらして。ਂ ੰ (ティッピー) ੱ (アダク) ੵ (ヤカシュ) ੑ (ウダート) はグルムキーだけの記号
+EXTRA_LINES["Gurmukhi"] = lambda codes: devanagari_lines(codes, 0x100, (), (0x0A70, 0x0A71, 0x0A75, 0x0A51))
 
 
 def cases(source: TTFont, codes, shared, name=None):

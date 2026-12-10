@@ -58,3 +58,17 @@
 ૠ	6	hollow
 ૨	6	hollow
 ૱	6	hollow
+# 12-10: グルムキー文字の涙形の玉も、グジャラートと同じくくり抜く (あなたの「a で進めてください」= 試作 B。glyphs.sh が同じ引数で書き出す。
+# 細い玉 (ਡ ਤ ੜ ੩ など) はくり抜けず、玉のある 16 字形のうち 8 が輪になる)。ਕ は玉のある下の ਰ の形 (置き換えで届く字形) の元の字
+ਕ	6	hollow
+ਚ	6	hollow
+ਜ	6	hollow
+ਡ	6	hollow
+ਢ	6	hollow
+ਤ	6	hollow
+ਦ	6	hollow
+ਜ਼	6	hollow
+ੜ	6	hollow
+੨	6	hollow
+੩	6	hollow
+੬	6	hollow

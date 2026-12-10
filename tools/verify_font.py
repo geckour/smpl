@@ -78,7 +78,7 @@ def check(item):
                 draw.ellipse((x - r, y - r, x + r, y + r), fill=255)
             else:
                 masking.ellipse((x - reach, y - reach, x + reach, y + reach), fill=255)
-    # 横線でつながる文字 (ベンガル文字とデーヴァナーガリー。12-10 から) の延ばす横線の端: 端から (ずらし + 太さの半分) だけ延ばした線も描く (build_font.extend_ends。
+    # 横線でつながる文字 (ベンガル文字・デーヴァナーガリー・グルムキー文字。12-10 から) の延ばす横線の端: 端から (ずらし + 太さの半分) だけ延ばした線も描く (build_font.extend_ends。
     # 延ばす長さが、頂点のまわりの比べない範囲を超えることがあるため)
     if CAPS == "flat-miter":
         for (px, py), (ux, uy), offset in ends:
