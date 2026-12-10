@@ -6,7 +6,7 @@
 #           「Plabo Line Draft JP」「… KR」「… SC」「… TC」「… HK」にする (all.sh)
 #   --sets: 読むデータ (build/<名前>.txt。read_set)。latin は英字 (送り幅を太さに合わせて広げる)、latinshared は英字の記号の組 (英字と同じ。
 #           12-10 から。文字ごとのファミリーにだけ入れる)、alphabets は字数の少ないアルファベット (英字と同じ。12-10 から)、alpha-<文字>・
-#           alpha-<文字>-forms は文字ごとのファミリーの文字 (タイ・ラオ・ベンガル・デーヴァナーガリー・グジャラート・グルムキー・タミル・テルグ・カンナダ・マラヤーラム・オリヤー・シンハラ・ミャンマー・クメールなど。英字と同じ。12-10 から。alpha-bengali…・alpha-devanagari…・alpha-gurmukhi… は、横線の端を
+#           alpha-<文字>-forms は文字ごとのファミリーの文字 (タイ・ラオ・ベンガル・デーヴァナーガリー・グジャラート・グルムキー・タミル・テルグ・カンナダ・マラヤーラム・オリヤー・シンハラ・ミャンマー・クメール・アラビアなど。英字と同じ。12-10 から。alpha-bengali…・alpha-devanagari…・alpha-gurmukhi… は、横線の端を
 #           延ばして隣の字とつなぐ。HEADLINE_SETS)、hangul はハングル (送り幅 920 をどの太さでも
 #           変えない。12-09 のあなたの「1: a」)、ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントから (全角・半角の幅の字は
 #           送り幅を変えない)。同じ字は、前に書いたものが勝つ。ファミリーごとの組は all.sh。CJK の組がなければ、著作権の欄に Adobe の表示を入れない
@@ -109,7 +109,8 @@ PROPORTIONAL_SETS = ("latin", "alphabets", "alpha-")  # 英字と同じ送り幅
 # 組の名前の頭 → (横線の中心線の高さの範囲 (フォントの単位), (左のはみ出し, 右のはみ出し)) (どちらも元の Thin の横線から):
 # ベンガル (横線 586〜607・左右に 10 はみ出す)・デーヴァナーガリー (横線 596〜622・左は字の端ちょうど・右に 15 はみ出す)
 HEADLINES = {"alpha-bengali": ((580, 610), (10, 10)), "alpha-devanagari": ((595, 625), (0, 15)),
-             "alpha-gurmukhi": ((595, 625), (7, 7))}  # グルムキー (横線 596〜622・左右に 7 はみ出す)
+             "alpha-gurmukhi": ((595, 625), (7, 7)),  # グルムキー (横線 596〜622・左右に 7 はみ出す)
+             "alpha-arabic": ((-10, 25), (0, 14))}  # アラビア (12-11 から。あなたの「a で進めてください」= 試作 B。字と字をつなぐ線 (y −5〜19) の端を延ばす。右に 14 はみ出し、左は端まで)
 HEADLINE_SETS = tuple(HEADLINES)  # 組の名前の頭
 HEADLINE_NEAR = 40  # 字の端からこの内側までにある端を延ばす (ঙ のように、元でも端まで届かない横線は延ばさない)
 HEADLINE_STUB = 5  # 斜めに終わる端 (া শ ে の頭など。元の曲線が縦線へ下りる形) に足す水平の線の長さ (延ばす前)
@@ -840,6 +841,10 @@ def sort_coverages(font):
             visit(font[tag].table)
 
 
+# {コードポイント: 同じ字形を指す字}: 文字ごとのファミリーの元のフォントで、入れた字と同じ字形を指す字 (12-11 から。alphabets.aliases)
+ALIASES = {}
+
+
 def glyph_name(code) -> str:
     if isinstance(code, str):
         return code  # cmap にない字形 (縦の字形) は、名前で持っている
@@ -968,7 +973,8 @@ def assemble(codes, values, advances, style: str, family: str, out: Path, overla
         glyf[name] = pen.glyph()
     fb = FontBuilder(UPM, isTTF=True)
     fb.setupGlyphOrder(order)
-    fb.setupCharacterMap({c: names[c] for c in codes if isinstance(c, int)})
+    # 元のフォントで同じ字形を指す字 (アラビア文字の表示用の独立形など。ALIASES。12-11 から) も、同じ字形を指す
+    fb.setupCharacterMap({**{c: names[c] for c in codes if isinstance(c, int)}, **{a: glyph_name(c) for a, c in ALIASES.items() if c in names}})
     fb.setupGlyf(glyf)
     glyf_table = fb.font["glyf"]
     metrics = {}
@@ -1160,6 +1166,7 @@ def main():
                 shared = alphabets.shared_marks(font, reference, kern_codes)
                 forms = sorted(k[len(tag) + 1:] for k in alphabet_keys if isinstance(k, str) and k.startswith(f"{tag}.") and k in glyphs)
                 moves = {glyph_name(c): delta for c, delta in shared.items() if delta != (0, 0)}
+                ALIASES.update(alphabets.aliases(cmap, codes, set(glyphs)))  # 読むのは親のプロセスだけ (assemble)
                 kerning.append((alphabet_layout_source(path, codes + sorted(shared), forms), tag, moves))
                 notes.append(f"{tag} {len(codes)}+{len(forms)}+{len(shared)} marks")
                 notice = font["name"].getDebugName(0).rstrip(".") + "."

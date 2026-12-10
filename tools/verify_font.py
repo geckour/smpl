@@ -34,11 +34,11 @@ def init(font_path, width, caps):
     CAPS = caps
 
 
-def rasterized(code, width=CW, bx=BX):
-    """フォントの字形を塗った絵 (幅 width 点・原点は左から bx 点): 輪郭を面積の大きい順に、外側 (時計回り) は塗り、内側 (反時計回り) は抜く"""
+def rasterized(code, width=CW, bx=BX, height=CH, by=BY):
+    """フォントの字形を塗った絵 (幅 width 点・高さ height 点・原点は左から bx 点・上から by 点): 輪郭を面積の大きい順に、外側 (時計回り) は塗り、内側 (反時計回り) は抜く"""
     glyf = FONT
     glyph = glyf[bf.glyph_name(code)]
-    image = Image.new("L", (width, CH), 0)
+    image = Image.new("L", (width, height), 0)
     if glyph.numberOfContours <= 0:
         return image
     coordinates, ends, _ = glyph.getCoordinates(glyf)
@@ -51,7 +51,7 @@ def rasterized(code, width=CW, bx=BX):
     s = EM / bf.UPM
     draw = ImageDraw.Draw(image)
     for points in sorted(contours, key=lambda c: -abs(area(c))):
-        draw.polygon([(bx + x * s, BY - y * s) for x, y in points], fill=255 if area(points) < 0 else 0)
+        draw.polygon([(bx + x * s, by - y * s) for x, y in points], fill=255 if area(points) < 0 else 0)
     return image
 
 
@@ -70,14 +70,20 @@ def check(item):
     left = min([x + shift - WIDTH for _, points in polylines for x, _ in points] + ([glyph.xMin - WIDTH] if glyph.numberOfContours > 0 else []))
     bx = max(BX, int(-left * s) + 4)
     cw = max(CW, int(bx + right * s) + 4)
-    expected = Image.new("L", (cw, CH), 0)
+    # 上下も同じく、字の上の端・下の端が絵に収まらない字は、絵をその字の端まで広げる (12-11 から。アラビア文字の上に付く記号 U+08CC は
+    # 基線の上 1,133 単位より高く、絵の上の端の行が塗られた)
+    top = max([y + WIDTH for _, points in polylines for _, y in points] + ([glyph.yMax + WIDTH] if glyph.numberOfContours > 0 else []))
+    bottom = min([y - WIDTH for _, points in polylines for _, y in points] + ([glyph.yMin - WIDTH] if glyph.numberOfContours > 0 else []))
+    by = max(BY, int(top * s) + 4)
+    ch = max(CH - BY + by, int(by - bottom * s) + 4)
+    expected = Image.new("L", (cw, ch), 0)
     draw = ImageDraw.Draw(expected)
     r = WIDTH / 2 * s
-    mask = Image.new("L", (cw, CH), 0)
+    mask = Image.new("L", (cw, ch), 0)
     masking = ImageDraw.Draw(mask)
     reach = WIDTH * s + 2
     for closed, points in polylines:
-        xy = [(bx + (x + shift) * s, BY - y * s) for x, y in points]
+        xy = [(bx + (x + shift) * s, by - y * s) for x, y in points]
         if closed:
             xy.append(xy[0])
         for k in range(len(xy) - 1):
@@ -92,9 +98,9 @@ def check(item):
     if CAPS == "flat-miter":
         for (px, py), (ux, uy), offset in ends:
             reach_out = offset + WIDTH / 2
-            draw.line([(bx + (px + shift) * s, BY - py * s), (bx + (px + shift + reach_out * ux) * s, BY - (py + reach_out * uy) * s)],
+            draw.line([(bx + (px + shift) * s, by - py * s), (bx + (px + shift + reach_out * ux) * s, by - (py + reach_out * uy) * s)],
                       fill=255, width=max(1, round(WIDTH * s)))
-    actual = rasterized(code, cw, bx)
+    actual = rasterized(code, cw, bx, ch, by)
     # 縁の 2 点までのずれ (描き方の違い・細い線の太さの丸め) は数えず、相手を 2 点太らせても外れる点 (欠け・穴・余計な形) だけを数える
     e, a = np.array(expected) > 127, np.array(actual) > 127
     near_e = np.array(expected.filter(ImageFilter.MaxFilter(5))) > 127

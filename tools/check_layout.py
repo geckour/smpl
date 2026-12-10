@@ -2,7 +2,7 @@
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
 #       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
-#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字・シンハラ文字・ミャンマー文字・クメール文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字・シンハラ文字・ミャンマー文字・クメール文字・アラビア文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
 #             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
@@ -188,6 +188,27 @@ def khmer_lines(codes):
 EXTRA_LINES["Khmer"] = khmer_lines
 
 
+def arabic_lines(codes):
+    """アラビア文字の文 (12-11 から): 字ごとに語頭・語中・語尾の形 (字 + ب・ب + 字 + ب・ب + 字)・ラーム・アリフの合字・記号 (ハラカート) の付いた形・
+    ZWJ と ZWNJ を挟んだ形"""
+    have = set(codes)
+    letters = [chr(c) for c in list(range(0x0620, 0x064B)) + list(range(0x066E, 0x06D4)) + list(range(0x0750, 0x0780)) + list(range(0x08A0, 0x08C9))
+               if c in have and unicodedata.category(chr(c)) == "Lo"]
+    beh, lam = "\u0628", "\u0644"
+    marks = [chr(c) for c in range(0x064B, 0x0653) if c in have]
+    lines = [c + beh for c in letters] + [beh + c + beh for c in letters] + [beh + c for c in letters]
+    lines += [lam + a for a in "\u0627\u0622\u0623\u0625\u0671\u0672\u0673" if ord(a) in have] + [beh + lam + a for a in "\u0627\u0622\u0623\u0625" if ord(a) in have]
+    lines += [beh + m + beh for m in marks] + [beh + "\u0651" + m for m in marks if m != "\u0651"]
+    lines += [c + "\u200D" for c in letters] + ["\u200D" + c + "\u200D" for c in letters] + [beh + "\u200C" + beh]
+    # 数字の記号 + アラビア・インド数字 (数字は小さな形に置き換わり、記号は数字の数に合う長さの形になる)
+    signs = [chr(c) for c in (0x0600, 0x0601, 0x0602, 0x0603, 0x0604, 0x0605, 0x06DD, 0x0890, 0x0891, 0x08E2) if c in have]
+    lines += [m + "\u0661\u0662\u0663\u0664"[:n] for m in signs for n in (1, 2, 3, 4)] + [m + "\u06F1\u06F2\u06F3" for m in signs]
+    return lines
+
+
+EXTRA_LINES["Arabic"] = arabic_lines
+
+
 def cases(source: TTFont, codes, shared, name=None):
     """[(文の行, feature)]"""
     marks = [c for c in list(codes) + list(shared) if unicodedata.category(chr(c)).startswith("M")]
@@ -228,6 +249,7 @@ def main():
         codes = [ord(c) for c in (base / f"alpha-{name.lower()}-chars.txt").read_text(encoding="utf-8")]
         shared = alphabets.shared_marks(source, reference, latin_codes)
         rename = {cmap[c]: bf.glyph_name(c) for c in codes + list(shared)}
+        latin_only = {g for c, g in cmap.items() if c in latin_codes and c not in set(codes) | set(shared)}
         if 0x20 in cmap:  # HarfBuzz は、見えない字 (CGJ など) を空白の字形で置く (12-10。輪のあるラオ文字のフォントの ͏)
             rename.setdefault(cmap[0x20], bf.glyph_name(0x20))
         for line in (base / f"alpha-{name.lower()}-forms-glyphs.txt").read_text(encoding="utf-8").splitlines():
@@ -235,14 +257,14 @@ def main():
             rename[ours[len(tag) + 1:]] = ours
         moves = {bf.glyph_name(c): delta for c, delta in shared.items()}
         expected = [(lines, features, shape(path, lines, features, tag)) for lines, features in cases(source, codes, shared, name)]
-        scripts.append((name, source, rename, moves, expected, tag))
+        scripts.append((name, source, rename, moves, expected, tag, latin_only))
     failed = False
     for font_name in names:
         font = TTFont(base / font_name)
         hmtx = font["hmtx"]
         shift = {g: (hmtx[g][0] - data_advance[g]) / 2 for g in font.getGlyphOrder() if g in data_advance}
         report = []
-        for name, source, rename, moves, expected, tag in scripts:
+        for name, source, rename, moves, expected, tag, latin_only in scripts:
             src_hmtx = source["hmtx"]
             # 元のフォントで記号 (GDEF のクラス 3) の字のうち、規則で横に動かされたもの (dx が 0 でない) は、送り幅があっても土台の字に付いた記号として比べる
             # (タミルの ஂ は送り幅 324 のまま、mark の規則で前の字の上に戻される。12-10 から。ா ி など、記号の分類でもペンの位置に並ぶ母音記号は dx が 0)
@@ -253,6 +275,14 @@ def main():
                 runs = shape(base / font_name, lines, features, tag)
                 for text, src, got in zip(lines, src_runs, runs):
                     mapped = [rename.get(g["g"], "?" + g["g"]) for g in src]
+                    # 元のフォントで空白と NBSP が同じ字形のとき (アラビア文字。12-11 から)、HarfBuzz が見えない字 (ZWSP など) を置く空白の字形は、
+                    # このフォントでは英字の組の space (NBSP はその文字のフォントの字形のまま)。どちらも見えない送り 0 の字形なので、同じものとして比べる
+                    space = source.getBestCmap().get(0x20)
+                    if len(src) == len(got):
+                        mapped = [o["g"] if s["g"] == space and o["g"] == bf.glyph_name(0x20) else m for m, s, o in zip(mapped, src, got)]
+                        # 元の置き換え先が、このフォントでは英字の組から入れた字の字形 (アラビア文字の aalt で ؛ ، を U+204F・U+2E41 に。12-11 から) の
+                        # 所は比べない (この文字のフォントの規則には、英字の組の字形を入れていないので、置き換えが起きない)
+                        mapped = [o["g"] if m.startswith("?") and s["g"] in latin_only else m for m, s, o in zip(mapped, src, got)]
                     if mapped != [g["g"] for g in got] or [g["cl"] for g in src] != [g["cl"] for g in got]:
                         sequence += 1
                         if len(examples) < 8:

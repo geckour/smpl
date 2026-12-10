@@ -11,7 +11,7 @@
 # 文字ごとのファミリー (12-10 から。あなたの「1: a」「2: a」= 日本語より選べるフォントが少ない文字を易しい順に、文字ごとに別のファミリー
 # (英字 + その文字) で足す、と「c で進めてください」= タイ・ラオは輪のない形と輪のある形を別のファミリーにする): FAMILIES の文字を、
 # Noto Sans <文字> Thin から、字数の少ないアルファベットと同じ作り (GSUB・GPOS を全部引き継ぐ) で作る。
-#   - 字 (family_chars): 元のフォントの cmap の字のうち、ASCII・制御・書式の字 (ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字・シンハラ文字・ミャンマー文字・クメール文字の ZWSP・ZWNJ・ZWJ は入れる。FORMAT_CHARS) と、
+#   - 字 (family_chars): 元のフォントの cmap の字のうち、ASCII・制御・書式の字 (ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字・シンハラ文字・ミャンマー文字・クメール文字・アラビア文字の ZWSP・ZWNJ・ZWJ は入れる。FORMAT_CHARS) と、
 #     英字の組 (latin) と英字の記号の組 (latinshared) にある字を除いたもの。◌ と NBSP は、その文字の記号を見せる土台なので、英字の記号の組に入れず、その文字のフォントのものを使う (OWN_BASES。12-10 の
 #     私の判断。輪のない形の ◌ は Noto Sans と同じ字形・輪のある形の ◌ は大きさの違う別の形)
 from pathlib import Path
@@ -22,11 +22,11 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont
 
 NAMES = ("Hebrew", "Armenian", "Georgian", "Cherokee", "Ethiopic")  # この順に、前のフォントの字が勝つ
-FAMILIES = ("Thai", "ThaiLooped", "Lao", "LaoLooped", "Bengali", "Devanagari", "Gujarati", "Gurmukhi", "Tamil", "Telugu", "Kannada", "Malayalam", "Oriya", "Sinhala", "Myanmar", "Khmer")  # 文字ごとのファミリー (英字 + その文字。tools/all.sh の SCRIPT_FAMILIES と同じ)
+FAMILIES = ("Thai", "ThaiLooped", "Lao", "LaoLooped", "Bengali", "Devanagari", "Gujarati", "Gurmukhi", "Tamil", "Telugu", "Kannada", "Malayalam", "Oriya", "Sinhala", "Myanmar", "Khmer", "Arabic")  # 文字ごとのファミリー (英字 + その文字。tools/all.sh の SCRIPT_FAMILIES と同じ)
 OWN_BASES = (0x00A0, 0x25CC)  # 文字ごとのファミリーで、その文字のフォントのものを使う字 (NBSP・◌)
 # 文字ごとのファミリーで、書式の字 (Cf) のうち入れるもの (元のフォントの cmap にあれば)。ベンガル文字 (12-10 から。私の判断): 元の GSUB がヴェーダの
 # 記号 ᳵ ᳶ とレフの元の位置を ZWSP の字形に置き換え、ZWJ・ZWNJ で形が変わる (ত্‍ → ৎ など)。入れないと組み方が 36 行で元と違った
-FORMAT_CHARS = {"Bengali": (0x200B, 0x200C, 0x200D), "Devanagari": (0x200B, 0x200C, 0x200D), "Gujarati": (0x200B, 0x200C, 0x200D), "Gurmukhi": (0x200B, 0x200C, 0x200D), "Tamil": (0x200B, 0x200C, 0x200D), "Telugu": (0x200B, 0x200C, 0x200D), "Kannada": (0x200B, 0x200C, 0x200D), "Malayalam": (0x200B, 0x200C, 0x200D), "Oriya": (0x200B, 0x200C, 0x200D), "Sinhala": (0x200B, 0x200C, 0x200D), "Myanmar": (0x200B, 0x200C, 0x200D), "Khmer": (0x200B, 0x200C, 0x200D)}  # デーヴァナーガリーも 12-10 から (ZWJ がないと睫毛形の र (र्‍य) にならない。3 つはベンガルとそろえた)。グジャラート・グルムキー・タミル・テルグ・カンナダ・マラヤーラム・オリヤー・シンハラ・ミャンマー・クメールもそろえた
+FORMAT_CHARS = {"Bengali": (0x200B, 0x200C, 0x200D), "Devanagari": (0x200B, 0x200C, 0x200D), "Gujarati": (0x200B, 0x200C, 0x200D), "Gurmukhi": (0x200B, 0x200C, 0x200D), "Tamil": (0x200B, 0x200C, 0x200D), "Telugu": (0x200B, 0x200C, 0x200D), "Kannada": (0x200B, 0x200C, 0x200D), "Malayalam": (0x200B, 0x200C, 0x200D), "Oriya": (0x200B, 0x200C, 0x200D), "Sinhala": (0x200B, 0x200C, 0x200D), "Myanmar": (0x200B, 0x200C, 0x200D), "Khmer": (0x200B, 0x200C, 0x200D), "Arabic": (0x200B, 0x200C, 0x200D, 0x0600, 0x0601, 0x0602, 0x0603, 0x0604, 0x0605, 0x06DD, 0x0890, 0x0891, 0x08E2)}  # デーヴァナーガリーも 12-10 から (ZWJ がないと睫毛形の र (र्‍य) にならない。3 つはベンガルとそろえた)。グジャラート・グルムキー・タミル・テルグ・カンナダ・マラヤーラム・オリヤー・シンハラ・ミャンマー・クメール・アラビアもそろえた。アラビアは数字の記号 (؀ ۝ など。続く数字の下や周りに広がる形のある書式の字) も入れる (12-11 から)
 SKIPPED = ("Cc", "Cf", "Cs")
 SAME_SIZE = 1  # 重なる結合文字の外枠の大きさの差がこれ以下なら、位置のずれだけとみなす (単位。1 em = 1000)
 
@@ -57,10 +57,29 @@ def chars(fonts, taken) -> dict:
 
 
 def family_chars(fonts, name, taken) -> list:
-    """文字ごとのファミリーの字 (コードポイント)。taken: 英字の組と英字の記号の組の字 (除く)。書式の字は FORMAT_CHARS にあるものだけ"""
+    """文字ごとのファミリーの字 (コードポイント)。taken: 英字の組と英字の記号の組の字 (除く)。書式の字は FORMAT_CHARS にあるものだけ。
+    元のフォントで同じ字形を指す字は、いちばん小さいコードポイントの字だけ (12-11 から。アラビア文字のフォントは、ふつうの字 (آ U+0622 など) と
+    表示用の独立形 (U+FE81 など) が同じ字形を指す。両方を字に入れると、GSUB・GPOS を引き継ぐときの名前の付け替えがあとの字で上書きされ、
+    規則がふつうの字に当たらなかった。外した字は build_font.py が cmap で同じ字形を指す (aliases))"""
     cmap = TTFont(font_path(fonts, name), lazy=True).getBestCmap()
     keep = set(FORMAT_CHARS.get(name, ()))
-    return [c for c in sorted(cmap) if not 0x20 <= c <= 0x7E and (unicodedata.category(chr(c)) not in SKIPPED or c in keep) and c not in set(taken)]
+    chosen = [c for c in sorted(cmap) if not 0x20 <= c <= 0x7E and (unicodedata.category(chr(c)) not in SKIPPED or c in keep) and c not in set(taken)]
+    seen = set()
+    result = []
+    for c in chosen:
+        if cmap[c] not in seen:
+            seen.add(cmap[c])
+            result.append(c)
+    return result
+
+
+def aliases(cmap, codes, present) -> dict:
+    """{コードポイント: 同じ字形を指す字}: 元のフォントの cmap で、codes (このフォントに入れた字) のどれかと同じ字形を指す字のうち、present
+    (このフォントにある字) にないもの (12-11 から。family_chars が外した表示用の独立形など)。同じ字形の字は、いちばん小さいコードポイントの字に"""
+    by_glyph = {}
+    for c in sorted(codes, reverse=True):
+        by_glyph[cmap[c]] = c
+    return {c: by_glyph[g] for c, g in sorted(cmap.items()) if c not in present and g in by_glyph}
 
 
 def _bounds(font: TTFont, glyph: str):
