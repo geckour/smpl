@@ -72,3 +72,20 @@
 ੨	6	hollow
 ੩	6	hollow
 ੬	6	hollow
+# 12-11: オリヤー文字の線の端の塗りの玉も、グジャラートと同じくくり抜く (あなたの「a で進めてください」= 試作 B。glyphs.sh が同じ引数で書き出す。
+# 玉のある 65 字形の元の字 15。୍ は下に付く ନ などの形 (置き換えで届く字形) の元の字。ଵ の中の点も小さな輪になる)
+ଏ	6	hollow
+ଐ	6	hollow
+କ	6	hollow
+ଗ	6	hollow
+ଘ	6	hollow
+ଣ	6	hollow
+ତ	6	hollow
+ନ	6	hollow
+ମ	6	hollow
+ଯ	6	hollow
+ଵ	6	hollow
+ସ	6	hollow
+ହ	6	hollow
+୍	6	hollow
+ୟ	6	hollow
