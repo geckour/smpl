@@ -2,7 +2,7 @@
 # フォントで HarfBuzz (hb-shape) に組ませて比べる (12-10。あなたの「どちらもおすすめの形で進めてください」= GSUB・GPOS を全部引き継ぐ)。
 #   文: 文字ごとに、字だけ・字 + 記号 (その文字の記号と、引き継いだ英字の組の結合文字) の全部・字の全部の 2 字の並び (1 行に「a b a c a d …」)・
 #       既定で入らない feature (ss01・case など) を入れた字の並び。どの行も、その文字の文として組む (--script。12-10 から)。英字の組と
-#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
+#       重なる結合文字を文字の決まらない字 (◌ など) に付けた行は作らない (cases)。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字は、結合子音などの行も足す (EXTRA_LINES。12-10 から)
 #   見るもの: (1) 字形の並びと字の切れ目 (cluster) が同じか (元の字形の名前をこのフォントの名前に直して比べる)
 #             (2) 送りの差が、字の送り幅の差と同じか (カーニングが同じか。送りがどちらも 0 の字は除く)
 #             (3) 字の切れ目ごとに、土台の字から見た記号の位置が同じか。このフォントの字は送り幅を広げて右へずらし (ずらし分 = (送り幅 -
@@ -32,7 +32,7 @@ DEFAULT_FEATURES = {"ccmp", "locl", "rlig", "liga", "clig", "calt", "kern", "mar
 
 
 # OpenType の script のタグ → HarfBuzz に渡す ISO 15924 の名前 (ここにないものは、タグの頭を大文字にしたもの)
-ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva", "gjr2": "Gujr", "gur2": "Guru", "tml2": "Taml"}
+ISO_SCRIPTS = {"lao ": "Laoo", "bng2": "Beng", "dev2": "Deva", "gjr2": "Gujr", "gur2": "Guru", "tml2": "Taml", "tel2": "Telu"}
 # その文字だけに足す文 (文字の名前 → 字のコードポイントから行を作る関数)。下の bengali_lines
 EXTRA_LINES = {}
 
@@ -119,6 +119,8 @@ EXTRA_LINES["Gujarati"] = lambda codes: devanagari_lines(codes, 0x180, (0x0AF9,)
 EXTRA_LINES["Gurmukhi"] = lambda codes: devanagari_lines(codes, 0x100, (), (0x0A70, 0x0A71, 0x0A75, 0x0A51))
 # タミル文字 (12-10 から): 0x280 ずらして。ௗ (長さの記号) はタミルだけの記号。ஸ்ரீ と க்ஷ も足す
 EXTRA_LINES["Tamil"] = lambda codes: devanagari_lines(codes, 0x280, (), (0x0BD7,)) + ["\u0BB8\u0BCD\u0BB0\u0BC0", "\u0B95\u0BCD\u0BB7", "\u0BB6\u0BCD\u0BB0\u0BC0"]
+# テルグ文字 (12-11 から): 0x300 ずらして。ఀ ఄ (上に付く点) ఼ (ヌクタ) ౕ ౖ (長さの記号) はテルグだけの記号
+EXTRA_LINES["Telugu"] = lambda codes: devanagari_lines(codes, 0x300, (), (0x0C00, 0x0C04, 0x0C3C, 0x0C55, 0x0C56))
 
 
 def cases(source: TTFont, codes, shared, name=None):
@@ -230,6 +232,17 @@ def main():
                                     ey = (got_pos[i][1] + oy - got_pos[prev][1] - py) - (src_pos[i][1] - src_pos[prev][1])
                                     if max(abs(ex), abs(ey)) <= LIMIT:
                                         dx, dy = ex, ey
+                            if max(abs(dx), abs(dy)) > LIMIT and classes.get(src[i]["g"]) == 3:
+                                # 記号のクラスの字は、ほかの 2 つの測り方でも比べ、どちらかで合えばよしとする (12-11 から。テルグ文字):
+                                # 送り幅のある字は規則が足したずらしだけ (ృ ౄ は送り幅 472 のまま、dist の規則でペンの位置から右にずらされる)、
+                                # 送り 0 の字は記号のクラスでない直前の字から (క్రు の下の ర は、送り幅のある母音記号 ు を飛ばして క に付く)
+                                tries = [(got[i]["dx"] - src[i]["dx"], got[i]["dy"] - src[i]["dy"])] if src[i]["ax"] != 0 else []
+                                root = max((j for j in members if j < i and classes.get(src[j]["g"]) != 3 and src[j]["ax"] != 0), default=None)
+                                if src[i]["ax"] == 0 and root is not None and root != k:
+                                    rx, ry = offset(root)
+                                    tries.append(((got_pos[i][0] + ox - got_pos[root][0] - rx) - (src_pos[i][0] - src_pos[root][0]),
+                                                  (got_pos[i][1] + oy - got_pos[root][1] - ry) - (src_pos[i][1] - src_pos[root][1])))
+                                dx, dy = min([(dx, dy)] + tries, key=lambda d: max(abs(d[0]), abs(d[1])))
                             if max(abs(dx), abs(dy)) > LIMIT and not unattached:
                                 placement += 1
                                 if len(examples) < 8:
