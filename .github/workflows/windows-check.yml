@@ -1,20 +1,36 @@
 # Windows での見え方の確認 (12-11 から)。main には入れず、確認用のブランチ windows-check に push したときに走る。
 # 固定の 4 つの太さを入れる仕事 (static) と、可変フォントを入れる仕事 (variable) を並べて走らせ、結果の一覧と絵を成果物 (artifact) に置く
+# EXTRA_RELEASE があれば、その下書きのリリース (公開されない) の ZIP を落として extra\ に展開する (12-12 から。リリース前のフォントを確かめるため)
 name: windows-check
 on:
   push:
     branches: [windows-check]
   workflow_dispatch:
+env:
+  EXTRA_RELEASE: names-check-1
 jobs:
   check:
     runs-on: windows-latest
     timeout-minutes: 45
+    permissions:
+      contents: write  # 下書きのリリースは、書き込みの権限がないと見えない
     strategy:
       fail-fast: false
       matrix:
         kind: [static, variable]
     steps:
       - uses: actions/checkout@v4
+      - name: Download the unreleased fonts from the draft release
+        if: env.EXTRA_RELEASE != ''
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:EXTRA_RELEASE --repo ${{ github.repository }} --dir dl-extra
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory -Force -Path extra | Out-Null
+          Get-ChildItem dl-extra -Filter *.zip | ForEach-Object { Expand-Archive -LiteralPath $_.FullName -DestinationPath extra -Force }
+          Get-ChildItem -Recurse extra -Filter *.ttf | Measure-Object | ForEach-Object { "extra fonts: $($_.Count)" }
       - name: Install the fonts, list them and draw
         shell: powershell
         run: .\checks\windows\run.ps1 -Kind ${{ matrix.kind }}

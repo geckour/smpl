@@ -1,11 +1,13 @@
 ﻿# Windows での見え方の確認 (12-11 から。.github/workflows/windows-check.yml が windows-latest の Windows PowerShell 5.1 で走らせる)
-# 1. リリースの ZIP を落として展開する (22 のファミリー)
-# 2. Kind = static なら固定の 4 つの太さ、variable なら可変フォントを C:\Windows\Fonts に入れる (同じファミリー名なので、両方は入れない)
+# 1. リリースの ZIP を落として展開する (22 のファミリー)。extra\static\ があれば、その固定のフォントで上書きする
+#    (12-12 から。リリース前のフォントを確かめるため。名前の欄を直した Thin・Light など)
+# 2. Kind = static なら固定の 4 つの太さ、variable なら可変フォントを C:\Windows\Fonts に入れる (同じファミリー名なので、両方は入れない)。
+#    variable のときは、extra\probes\ のフォント (SC の可変フォントの件の原因を分ける確認用のフォント。12-12 から) も入れる
 # 3. GDI が数えるファミリーとスタイル (Word などの古いアプリのフォントの一覧のもと) と、WPF が数えるファミリーと太さを書く → fonts-gdi.txt・fonts-wpf.txt
-# 4. GDI+ と WPF で、見本の文 (texts.json) を描く → gdiplus.png・wpf.png
-# 5. static のときだけ、ウェブフォント (WOFF2) で見本のページを作り、Chrome・Edge・Firefox で開いた絵を撮る → chrome.png・edge.png・firefox.png
+# 4. GDI と GDI+ と WPF で、見本の文 (texts.json) を描く → gdi.png (12-12 から)・gdiplus.png・wpf.png
+# 5. static で -Browsers を付けたときだけ、ウェブフォント (WOFF2) で見本のページを作り、Chrome・Edge・Firefox で開いた絵を撮る → chrome.png・edge.png・firefox.png
 # このファイルは BOM 付きの UTF-8 で保存する (Windows PowerShell 5.1 は BOM のない UTF-8 を読み違える)
-param([string]$Kind = 'static', [string]$Version = '1.100')
+param([string]$Kind = 'static', [string]$Version = '1.100', [switch]$Browsers)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -31,6 +33,18 @@ foreach ($f in $families) {
     }
 }
 Log "downloaded $($families.Count) families"
+$extra = Join-Path $root 'extra'
+$replaced = @()
+if (Test-Path -LiteralPath (Join-Path $extra 'static')) {
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $extra 'static') -Filter '*.ttf') {
+        $stem = $file.BaseName -replace '-[A-Za-z]+$', ''
+        $target = Join-Path $dl "$stem\static\$($file.Name)"
+        if (Test-Path -LiteralPath $target) { [IO.File]::Copy($file.FullName, $target, $true); $replaced += $file.Name }
+        else { Log "no $target" }
+    }
+}
+$replaced | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $out 'replaced.txt')
+Log "replaced $($replaced.Count) static fonts from extra\static"
 
 # GDI: フォントを入れる・入れたことを知らせる・ファミリーとスタイルを数える
 Add-Type -TypeDefinition @'
@@ -58,6 +72,31 @@ public static class GdiFonts {
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern int AddFontResourceEx(string path, uint flags, IntPtr reserved);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
     public static void Broadcast() { IntPtr r; SendMessageTimeout((IntPtr)0xffff, 0x001D, IntPtr.Zero, IntPtr.Zero, 2, 5000, out r); }
+    // GDI で描く (Word などの GDI のアプリと同じく、フォント名と太さで CreateFont する)。選ばれたフォント名と太さを返す
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct TEXTMETRIC {
+        public int tmHeight, tmAscent, tmDescent, tmInternalLeading, tmExternalLeading, tmAveCharWidth, tmMaxCharWidth, tmWeight, tmOverhang, tmDigitizedAspectX, tmDigitizedAspectY;
+        public char tmFirstChar, tmLastChar, tmDefaultChar, tmBreakChar;
+        public byte tmItalic, tmUnderlined, tmStruckOut, tmPitchAndFamily, tmCharSet;
+    }
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateFontW(int h, int w, int esc, int ori, int weight, uint italic, uint underline, uint strike, uint charset, uint outPrecision, uint clipPrecision, uint quality, uint pitchAndFamily, string face);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+    [DllImport("gdi32.dll")] static extern int SetBkMode(IntPtr hdc, int mode);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern bool TextOutW(IntPtr hdc, int x, int y, string text, int length);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern int GetTextFaceW(IntPtr hdc, int count, System.Text.StringBuilder face);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern bool GetTextMetricsW(IntPtr hdc, out TEXTMETRIC tm);
+    public static string Draw(IntPtr hdc, string face, int weight, int px, int x, int y, string text) {
+        IntPtr font = CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, face);  // DEFAULT_CHARSET・CLEARTYPE_QUALITY
+        IntPtr old = SelectObject(hdc, font);
+        SetBkMode(hdc, 1);
+        TextOutW(hdc, x, y, text, text.Length);
+        System.Text.StringBuilder selected = new System.Text.StringBuilder(64);
+        GetTextFaceW(hdc, 64, selected);
+        TEXTMETRIC tm; GetTextMetricsW(hdc, out tm);
+        SelectObject(hdc, old); DeleteObject(font);
+        return selected.ToString() + " " + tm.tmWeight;
+    }
     public static List<string> List(string prefix) {
         List<string> faces = new List<string>();
         List<string> rows = new List<string>();
@@ -103,6 +142,15 @@ foreach ($f in $families) {
         $installed += "$($file.Name) -> AddFontResourceEx $added"
     }
 }
+if ($Kind -ne 'static' -and (Test-Path -LiteralPath (Join-Path $extra 'probes'))) {
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $extra 'probes') -Filter '*.ttf') {
+        $target = Join-Path $fontsDir $file.Name
+        [IO.File]::Copy($file.FullName, $target, $true)
+        New-ItemProperty -Path $registry -Name "$($file.BaseName) (TrueType)" -Value $file.Name -PropertyType String -Force | Out-Null
+        $added = [GdiFonts]::AddFontResourceEx($target, 0, [IntPtr]::Zero)
+        $installed += "$($file.Name) -> AddFontResourceEx $added"
+    }
+}
 [GdiFonts]::Broadcast()
 $installed | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $out 'installed.txt')
 Log "installed $($installed.Count) files ($Kind)"
@@ -121,8 +169,40 @@ $wpf = foreach ($family in [System.Windows.Media.Fonts]::SystemFontFamilies) {
 $wpf | Sort-Object | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $out 'fonts-wpf.txt')
 Log "WPF: $(@($wpf).Count) families"
 
-# 4. GDI+ と WPF で描く
+# 4. GDI と GDI+ と WPF で描く
 Add-Type -AssemblyName System.Drawing
+# GDI: Word などの GDI のアプリと同じく、フォント名と太さで頼む。選ばれたフォント名と太さも書く → gdi.png・gdi.txt
+$grows = @()
+foreach ($f in $shown) {
+    $name = Family-Name $f
+    foreach ($px in 16, 32) {
+        foreach ($w in 100, 300, 400, 700) { $grows += @{ face = $name; weight = $w; px = $px; text = $texts.$f } }
+        $grows += @{ face = "$name Thin"; weight = 400; px = $px; text = $texts.$f }
+        $grows += @{ face = "$name Light"; weight = 400; px = $px; text = $texts.$f }
+    }
+}
+$width = 1700
+$gheight = 20 + ($grows | ForEach-Object { [Math]::Max(28, [int]($_.px * 1.7)) } | Measure-Object -Sum).Sum
+$bitmap = New-Object System.Drawing.Bitmap($width, $gheight, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)  # GDI は透明度を書かないので 24 ビット
+$graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+$graphics.Clear([System.Drawing.Color]::White)
+$labelFont = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+$y = 10
+$glabels = @()
+foreach ($row in $grows) {
+    $hdc = $graphics.GetHdc()
+    $selected = [GdiFonts]::Draw($hdc, $row.face, $row.weight, $row.px, 470, $y, $row.text)
+    $graphics.ReleaseHdc($hdc)
+    $label = '{0} / {1} / {2}px -> {3}' -f $row.face, $row.weight, $row.px, $selected
+    $graphics.DrawString($label, $labelFont, [System.Drawing.Brushes]::Gray, 8, $y + 2)
+    $glabels += $label
+    $y += [Math]::Max(28, [int]($row.px * 1.7))
+}
+$bitmap.Save((Join-Path $out 'gdi.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+$graphics.Dispose(); $bitmap.Dispose()
+$glabels | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $out 'gdi.txt')
+Log 'drew gdi.png'
+
 $rows = @()
 foreach ($f in $shown) {
     $name = Family-Name $f
@@ -185,7 +265,7 @@ $stream = [IO.File]::Create((Join-Path $out 'wpf.png'))
 $encoder.Save($stream); $stream.Close()
 Log 'drew wpf.png'
 
-if ($Kind -ne 'static') { Log 'done'; exit 0 }
+if ($Kind -ne 'static' -or -not $Browsers) { Log 'done'; exit 0 }
 
 # 5. ブラウザ: ウェブフォントの見本のページを作り、手元の HTTP サーバー越しに開いて撮る (file:// ではフォントの読み込みを断るブラウザがあるため)
 $css = New-Object System.Text.StringBuilder
