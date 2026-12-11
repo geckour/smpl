@@ -1,7 +1,7 @@
 # 線の文字の可変フォントから、好きな太さの固定のフォントを切り出す (重なりを除く)。
 # 直線だけの字 (線の字) は Clipper で、曲線のある字 (Noto の字形のまま入れた字) は skia-pathops で重なりを除く (除けなければ、そのまま)。
 # 可変フォントに対応しないアプリ向けに配る固定のフォントや、間の太さを verify_font.py で検査するときに使う。
-# 使い方: ~/.venvs/plabo/bin/python -I tools/instance_font.py 'build/PlaboLineDraftJP[wght].ttf' 350 build/InstanceJP-350.ttf
+# 使い方: python3 -I tools/instance_font.py 'build/smplJP[wght].ttf' 350 build/InstanceJP-350.ttf
 import sys
 from pathlib import Path
 
@@ -49,7 +49,7 @@ def without_overlaps(glyph, glyf):
 def main():
     source, weight, out = Path(sys.argv[1]), float(sys.argv[2]), Path(sys.argv[3])
     variable = TTFont(source)
-    # 元のファミリー名 (地域ごとのファミリーは「Plabo Line Draft SC」など。12-09)。名前のテーブルの 16 (なければ 1) から
+    # 元のファミリー名 (地域ごとのファミリーは「smpl SC」など。12-09)。名前のテーブルの 16 (なければ 1) から
     base_family = variable["name"].getDebugName(16) or variable["name"].getDebugName(1) or bf.FAMILY
     font = instancer.instantiateVariableFont(variable, {"wght": weight}, overlap=instancer.OverlapMode.KEEP_AND_DONT_SET_FLAGS)
     glyf = font["glyf"]

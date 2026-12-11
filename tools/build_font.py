@@ -1,9 +1,9 @@
 # 線の文字のフォント: glyphs.sh が書き出した中心線を、一定の太さに太らせて輪郭にし、TrueType のフォントにする。
 # 太さを変えて 3 つのウェイトを作る (重なりを除く)。--variable を付けると、同じ 3 つを型にした可変フォント (重なりを残す) も作る。
-# 使い方: ~/.venvs/plabo/bin/python -I tools/build_font.py build [--sets latin,jp] [--caps round|flat|flat-miter]
+# 使い方: python3 -I tools/build_font.py build [--sets latin,jp] [--caps round|flat|flat-miter]
 #         [--only <字のファイル>] [--name <ファイル名の頭>] [--family <ファミリー名>] [--weights Light,Regular,Bold] [--noto <Noto Sans JP の可変フォント>] [--variable]
 #   --family: ファミリー名 (既定は FAMILY)。地域ごとのファミリー (12-09 のあなたの「1: c」「Noto の分け方を踏襲したいです」) で
-#           「Plabo Line Draft JP」「… KR」「… SC」「… TC」「… HK」にする (all.sh)
+#           「smpl JP」「… KR」「… SC」「… TC」「… HK」にする (all.sh)
 #   --sets: 読むデータ (build/<名前>.txt。read_set)。latin は英字 (送り幅を太さに合わせて広げる)、latinshared は英字の記号の組 (英字と同じ。
 #           12-10 から。文字ごとのファミリーにだけ入れる)、alphabets は字数の少ないアルファベット (英字と同じ。12-10 から)、alpha-<文字>・
 #           alpha-<文字>-forms は文字ごとのファミリーの文字 (タイ・ラオ・ベンガル・デーヴァナーガリー・グジャラート・グルムキー・タミル・テルグ・カンナダ・マラヤーラム・オリヤー・シンハラ・ミャンマー・クメール・アラビアなど。英字と同じ。12-10 から。alpha-bengali…・alpha-devanagari…・alpha-gurmukhi… は、横線の端を
@@ -74,8 +74,10 @@ import vertical  # noqa: E402
 DATA_UNITS = 200  # 中心線のデータの目盛り (1 em)
 UPM = 1000
 SCALE = UPM // DATA_UNITS
-FAMILY = "Plabo Line Draft"  # 試作の仮の名前 (Noto・Source・Google を名前に使わない)
-VERSION = "Version 0.500; prototype"
+FAMILY = "smpl"  # 名前 (12-11 のあなたの「1: c、「smpl」」。Noto・Source・Google を名前に使わない)
+# バージョン (12-11 から 1.000。名前の欄と head の fontRevision を同じ数から書く。前は名前の欄だけ「0.500; prototype」で、head の 1.0 と食い違っていた)
+FONT_REVISION = 1.0
+VERSION = f"Version {FONT_REVISION:.3f}"
 # 縦・横のメトリクス (12-09 から。Noto Sans JP と同じ値): 行の高さは hhea と usWinAscent・usWinDescent の 1160 + 288 = 1.448 em
 # (前は仮の 1100 + 300)。sTypoAscender・sTypoDescender は字面の枠 (ideographic em-box) にする (OS/2 の仕様: 縦組みもする CJK の
 # フォントは em-box の上下にしないと、縦組みが崩れる)。USE_TYPO_METRICS は付けない (付けると、行の高さが em-box の 1 em になる)。
@@ -92,10 +94,12 @@ DEFAULT_STYLE = "Regular"  # 可変フォントの既定の型
 HALF_MAX = max(width for _, width in WEIGHTS.values()) / 2  # 曲がり角の内側が折り返すかを、いちばん太い型の太さの半分で見る
 MITER_LIMIT = 2.0  # 尖らせる角の、頂点から先までの長さの上限 (太さの半分の倍数)。超えたら四角く切る (Clipper の JT_MITER と同じ)
 THIN_STEM = 26  # 元の Noto Sans Thin の縦線の太さ ('l' の幅)。英字は、線を太らせた分 (太さ - これ) を左右に足す
-# 著作権の欄 (元のフォントの表示)。--alphabets を渡すと、main がその元のフォントの表示 (name の 0 番) を後ろに足し、CJK の組があれば最後に
-# Adobe の表示を足す (読むのは親のプロセスだけ)
+# 著作権の欄 (元のフォントの表示)。--alphabets を渡すと、main がその元のフォントの表示 (name の 0 番) を後ろに足し、CJK の組があれば
+# Adobe の表示を足し、最後に作った人の表示 (OWN_COPYRIGHT) を足す (読むのは親のプロセスだけ)
 COPYRIGHTS = ["Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)."]
 ADOBE_COPYRIGHT = "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'."
+# 作った人の表示 (12-11 から。あなたの「2: a」= geckour。予約フォント名は足さない = 「3: a」。公開する場所が決まったら URL を足す)
+OWN_COPYRIGHT = "Copyright 2026 geckour."
 LICENSE = "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org"
 LICENSE_URL = "https://openfontlicense.org"
 PRECISION = 8  # Clipper に渡す座標の倍率 (整数で計算するので、細かく)
@@ -1122,13 +1126,17 @@ def assemble(codes, values, advances, style: str, family: str, out: Path, overla
         "typographicSubfamily": style,
     })
     selection = (1 << 5) if style == "Bold" else (1 << 6) if style == "Regular" else 0  # USE_TYPO_METRICS (1 << 7) は付けない
+    # fsType は 0 (埋め込みの制限なし。元の Noto と同じ。12-11 から。前は指定せず、fontTools の既定の 4 = プレビューと印刷のみ だった)
     fb.setupOS2(
-        version=4, usWeightClass=weight_class, fsSelection=selection, achVendID="NONE",
+        version=4, usWeightClass=weight_class, fsSelection=selection, achVendID="NONE", fsType=0,
         sTypoAscender=TYPO_ASCENT, sTypoDescender=TYPO_DESCENT, sTypoLineGap=0,
         usWinAscent=WIN_ASCENT, usWinDescent=WIN_DESCENT,
         sxHeight=536, sCapHeight=714,  # Noto Sans の x の高さと大文字の高さ
     )
     fb.font["OS/2"].recalcUnicodeRanges(fb.font)
+    # 文字コードの欄 (ulCodePageRange。12-11 から。前は 0 = どの文字コードの字も持たないことになっていた) を、字の割り当てから求める
+    fb.font["OS/2"].recalcCodePageRanges(fb.font)
+    fb.font["head"].fontRevision = FONT_REVISION
     fb.setupPost()
     fb.font["head"].macStyle = 1 if style == "Bold" else 0
     if kerning is not None:
@@ -1205,7 +1213,7 @@ def main():
     parser.add_argument("--sets", default="latin,jp")
     parser.add_argument("--caps", default="flat-miter", choices=["round", "flat", "flat-miter"])
     parser.add_argument("--only")
-    parser.add_argument("--name", default="PlaboLineDraft")
+    parser.add_argument("--name", default="smpl")
     parser.add_argument("--family", help=f"ファミリー名 (既定は {FAMILY}。中国語の地域のファミリーは '{FAMILY} SC' など)")
     parser.add_argument("--weights", default="Light,Regular,Bold")
     parser.add_argument("--noto", help="Noto Sans JP の可変フォント (fonts/NotoSansJP-VF.ttf)")
@@ -1291,6 +1299,7 @@ def main():
             kern_note += f", all features of {', '.join(notes)}"
     if any(not name.startswith(PROPORTIONAL_SETS) for name in args.sets.split(",")):
         COPYRIGHTS.append(ADOBE_COPYRIGHT)  # CJK の組 (Source Han Sans から作った Noto Sans JP など) がある
+    COPYRIGHTS.append(OWN_COPYRIGHT)
     layout, layout_note = None, ""
     if args.vertical:
         keys = set(glyphs) | set(noto_codes)

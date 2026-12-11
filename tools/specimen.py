@@ -12,10 +12,10 @@
 #   alphabets: 字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・エチオピア。12-10 から): 元の Thin と 3 つの太さの
 #             字母と語 → alphabets.png・全部の字を元の字形に重ねたもの → alphabets-chars.png
 #   scripts: 文字ごとのファミリー (Thai・ThaiLooped・Lao・LaoLooped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala・Myanmar・Khmer・Arabic。12-10 から): 同じく、ファミリーごとのフォントで → scripts.png・scripts-chars.png
-# 使い方: ~/.venvs/plabo/bin/python -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical|alphabets|scripts [可変フォント|前のフォント] [--family=JP]
+# 使い方: python3 -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical|alphabets|scripts [可変フォント|前のフォント] [--family=JP]
 #   --family: 地域ごとのファミリー (JP・KR・SC・TC・HK。既定は JP。12-09 から Noto と同じ分け方) と文字ごとのファミリー (Thai など。vertical は
 #             ない)。overview・variable・vertical は、その
-#             ファミリーのフォント (PlaboLineDraft<地域>-*.ttf) と文で描き、JP 以外は出力の名前の末尾に -<地域> を付ける (overview-sc.png など)。
+#             ファミリーのフォント (smpl<地域>-*.ttf) と文で描き、JP 以外は出力の名前の末尾に -<地域> を付ける (overview-sc.png など)。
 #             kanji・latin・compare・alphabets は JP のファミリーで描く
 import sys
 import unicodedata
@@ -27,8 +27,8 @@ BG, FG, LABEL = (14, 18, 32), (255, 255, 255), (140, 150, 170)
 FAMILY = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--family=")), "JP")
 sys.argv = [a for a in sys.argv if not a.startswith("--family=")]
 base, mode = Path(sys.argv[1]), sys.argv[2]
-STEM = f"PlaboLineDraft{FAMILY}"  # フォントのファイル名の頭
-JP_STEM = "PlaboLineDraftJP"
+STEM = f"smpl{FAMILY}"  # フォントのファイル名の頭
+JP_STEM = "smplJP"
 SUFFIX = "" if FAMILY == "JP" else f"-{FAMILY.lower()}"  # 出力の名前の末尾
 # ファミリーごとの文 (overview)。英字の行のあとに並べる
 FAMILY_TEXT = {
@@ -112,7 +112,7 @@ def compare():
     big_text = "Aa Rg & あア ぬゆ 永東京"
     caps_rows = [("丸 (round)", "Caps-round"), ("平ら・角は丸 (flat)", "Caps-flat"), ("平ら・角を尖らせる (flat-miter)", "Caps-flat-miter")]
     small_rows = ["ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789", "研究所の植物に水をやり、花が咲いたら種を採る。"]
-    tol_rows = [("許容 6% (アプリと同じ)", "Tol6"), ("許容 3%", "Tol3"), ("許容 2%", "Tol2")]
+    tol_rows = [("許容 6%", "Tol6"), ("許容 3%", "Tol3"), ("許容 2%", "Tol2")]
     tol_text = [
         "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ 0123456789",
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz",
@@ -211,7 +211,7 @@ VARIABLE_TEXT = {"Thai": ("Aa Rg & สวัสดี ภาษาไทย ป�
 
 
 def variable():
-    """可変フォント (PlaboLineDraft<地域>[wght].ttf) を、wght を 300 から 700 まで 50 ずつ変えて並べ、型の太さ (300・400・700) は固定のフォントと
+    """可変フォント (smpl<地域>[wght].ttf) を、wght を 300 から 700 まで 50 ずつ変えて並べ、型の太さ (300・400・700) は固定のフォントと
     交互に並べて比べる。Noto の字形のまま入れた字を 3 つの太さで、最後に角とつなぎ目を大きく描く → variable.png
     (FreeType が、重なったままの輪郭を塗る。Mac の描画で見るのは coretext_specimen.swift)"""
     path = str(sys.argv[3]) if len(sys.argv) > 3 else str(base / f"{STEM}[wght].ttf")
@@ -459,9 +459,9 @@ def alphabets():
 
 def scripts():
     """文字ごとのファミリー (タイ・ラオなど。12-10 から): ファミリーごとに、元の Thin と 3 つの太さの文 → scripts.png・全部の字を元の字形に
-    重ねたもの → scripts-chars.png (それぞれのファミリーのフォント PlaboLineDraft<文字>-*.ttf で。build にあるファミリーだけ)"""
-    entries = [e for e in SCRIPT_TEXT if (base / f"PlaboLineDraft{e[0]}-Regular.ttf").exists()]
-    script_sheets(entries, "scripts", lambda name: f"PlaboLineDraft{name}")
+    重ねたもの → scripts-chars.png (それぞれのファミリーのフォント smpl<文字>-*.ttf で。build にあるファミリーだけ)"""
+    entries = [e for e in SCRIPT_TEXT if (base / f"smpl{e[0]}-Regular.ttf").exists()]
+    script_sheets(entries, "scripts", lambda name: f"smpl{name}")
 
 
 {"compare": compare, "kanji": kanji, "overview": overview, "variable": variable, "latin": latin, "vertical": vertical,

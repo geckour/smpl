@@ -2,13 +2,10 @@ import kotlin.math.hypot
 
 // The centre lines of glyphs: a filled glyph is thinned down to lines one pixel wide (Zhang–Suen), the lines are followed into
 // polylines, pruned of the short spurs thinning leaves, and simplified (Douglas–Peucker). Used by FontGlyphs.kt.
-// Copied on 2026-12-09 from the studies of the glowing stroke text of the app Plabo (its local-tools/text-study: the simplification
-// from TextMock.kt, the thinning and the tracing from TextSkeleton.kt, DATA_UNITS from GlyphData.kt), leaving out what draws with the
-// app's code. Changed on 2026-12-09, in the tracing only (tracesOf; the app's line data is made with the code as it was): where the
-// thinning leaves a line two pixels thick, a line that runs into the pixels another line has taken is joined to that line instead of
-// ending just short of it (the gap in the top edge of ▩, the open bottom of the 口 of 鑾); a line does not stop at the node it left
-// for its first four pixels, not two (the loop of ㆠ stopped as a tiny ring right at its node and was then followed in short pieces);
-// and the short pieces a ring without a node breaks into are dropped (the ticks on Ơ and ｇ).
+// In the tracing (tracesOf), where the thinning leaves a line two pixels thick, a line that runs into the pixels another line has
+// taken is joined to that line instead of ending just short of it (the gap in the top edge of ▩, the open bottom of the 口 of 鑾); a
+// line does not stop at the node it left for its first four pixels (the loop of ㆠ would stop as a tiny ring right at its node and
+// then be followed in short pieces); and the short pieces a ring without a node breaks into are dropped (the ticks on Ơ and ｇ).
 
 typealias P = Pair<Float, Float>
 

@@ -4,7 +4,7 @@
 # 送り幅」の半分 (中心線のデータは build/latin.txt と、あれば英字の記号の組の latinshared.txt)。記号を土台に付ける・合字に付ける (最初の部分)・記号に付ける、の 3 つを見る。
 # 各サブテーブルの記号の組 (class) は、コードポイントのいちばん小さい記号で代表させる。可変フォントは instance_font.py で切り出したものを渡す
 # (切り出しの丸めで 1 単位ずれうる)。ずれが LIMIT 単位を超える組があれば、終了コード 1。
-# 使い方: ~/.venvs/plabo/bin/python -I tools/check_marks.py build PlaboLineDraftJP-Regular.ttf …
+# 使い方: python3 -I tools/check_marks.py build smplJP-Regular.ttf …
 import sys
 from pathlib import Path
 

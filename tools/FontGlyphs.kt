@@ -7,8 +7,7 @@ import java.io.File
 import java.util.stream.Collectors
 import kotlin.math.roundToInt
 
-// Writes the centre lines of the given characters of one font (Skeleton.kt; the way the app Plabo makes the data of its glowing stroke
-// text), for building a font file from them (tools/build_font.py).
+// Writes the centre lines of the given characters of one font (Skeleton.kt), for building a font file from them (tools/build_font.py).
 // Arguments: the font file, a UTF-8 file with the characters (line breaks are skipped), the tolerance (how far a simplified line may
 // stray, in percent of the em), the file to write, optionally a file of tolerances for single characters (lines of
 // "<character><tab><tolerance>", with "<tab>hollow" to hollow out its filled parts first (see hollowed); lines starting with # are

@@ -2,7 +2,7 @@
 # 型 (build_font.py の stroke_templates) をその太さで置いた点と、どれだけずれるかを、線の字すべてで測る
 # (型は太さに比例して動く点でできているので、型の間を補間した形は、その太さで作った形とそろうはず。ずれは丸めの 1 単位ほど)。
 # Noto の字形のまま入れた字 (と、その縦の字形) は外す。縦書きの字形 (<地域>vert.txt。cmap にない) も、字の名前で見る。
-# 使い方: ~/.venvs/plabo/bin/python -I tools/check_variable.py build 'PlaboLineDraftJP[wght].ttf' 350 550
+# 使い方: python3 -I tools/check_variable.py build 'smplJP[wght].ttf' 350 550
 #   [--sets=latin,sc,scvert] [--noto-list=tools/noto-glyphs-sc.txt]: ファミリーの組 (組み立ての --sets と同じ順) と塗りの字の一覧 (既定は日本語のもの)
 import sys
 from multiprocessing import Pool

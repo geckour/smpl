@@ -5,8 +5,8 @@
 #   フラグが消えても止めずに、数を書く (Mac の描画はフラグのあるなしで同じ。FreeType は交わりの数画素が少し明るくなる = notes/stroke-font.md)
 #   BASE の表は、OTS が扱わずに落とす (元の Noto Sans JP の OTF と可変フォントでも同じ。2026-12-09 に確認)。落ちるのは見込みどおりとして止めず、書く。
 #   縦書きの意味 (vmtx の縦の送りと上の余白・GSUB の vert と vrt2 の置き換え) も比べる
-# 使い方: ~/.venvs/plabo/bin/python -I tools/check_ots.py build <フォント…>
-#   (OTS は ~/.venvs/plabo に入れた opentype-sanitizer)
+# 使い方: python3 -I tools/check_ots.py build <フォント…>
+#   (OTS は opentype-sanitizer)
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor

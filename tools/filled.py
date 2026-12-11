@@ -2,7 +2,7 @@
 # 元の Noto Sans JP Thin の字形を 1 em = 200 点で塗り、1 点ずつ削って (3×3 の最小値) 消えるまでの回数 (いちばん太い所の太さの半分の目安) を
 # 数える。Thin の線は 1 em の 2.6% ほど (5 点。2〜3 回で消える) なので、DEPTH 回以上かかる字を塗りの字とする。結合文字は外す。
 # 出力: build/depth.tsv (全部の字の回数。jp 以外の組は depth-<組>.tsv)・tools/noto-glyphs-jp.txt (選んだ字。手で足し引きしてよい)
-# 使い方: ~/.venvs/plabo/bin/python -I tools/filled.py build fonts/NotoSansJP-Thin.otf [<組の名前> <一覧の出力先>]
+# 使い方: python3 -I tools/filled.py build fonts/NotoSansJP-Thin.otf [<組の名前> <一覧の出力先>]
 #   組の名前 (既定 jp。コンマで並べられる) は、字を読む build/<組>.txt。地域ごとのファミリー (12-09 のあなたの「1: c」「Noto の分け方を
 #   踏襲したいです」) は、tools/filled.py build fonts/NotoSansSC-Thin.otf sc tools/noto-glyphs-sc.txt のように地域ごとに書く (KR は kr,hangul)
 import collections

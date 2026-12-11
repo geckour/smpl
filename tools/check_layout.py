@@ -12,7 +12,7 @@
 #                 測る (12-10 から)。ただし、元のフォントでもこのフォントでも x を合わせていない記号 (どちらも dx が 0 で、dy が同じ。句読点の後ろの記号・デーヴァナーガリーのヴェーダの記号など。字の送りの後ろに置かれるだけで、このフォントでは送り幅を広げた分ずれる。英字の組の付かない記号と同じ) は良しとする
 #   食い違いが LIMIT 単位を超える行があれば、終了コード 1
 #   文字ごとのファミリー (タイ・ラオなど。12-10 から) は --alphabets=Thai のように、そのファミリーの文字を渡す (既定は字数の少ないアルファベットの 5 つ)
-# 使い方: ~/.venvs/plabo/bin/python -I tools/check_layout.py build PlaboLineDraftJP-Regular.ttf … [--alphabets=Thai]
+# 使い方: python3 -I tools/check_layout.py build smplJP-Regular.ttf … [--alphabets=Thai]
 import json
 import subprocess
 import sys

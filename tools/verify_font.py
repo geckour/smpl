@@ -4,7 +4,7 @@
 # 線端が丸でないとき (flat・flat-miter) は、線の頂点のまわり (尖った角が届く、半径 = 太さ + 2 点) を比べず、線の本体だけを比べる
 # (端の形とつなぎ目は、見本で目で見る)。Noto の字形のまま入れた字 (noto-glyphs-<地域>.txt・noto-latin-glyphs.txt) と、その縦の字形は外す。
 # 縦書きの字形 (<地域>vert.txt。cmap にない) も、字の名前で見る
-# 使い方: ~/.venvs/plabo/bin/python -I tools/verify_font.py build PlaboLineDraftJP-Regular.ttf 60 [round|flat|flat-miter]
+# 使い方: python3 -I tools/verify_font.py build smplJP-Regular.ttf 60 [round|flat|flat-miter]
 #   [--sets=latin,sc,scvert] [--noto-list=tools/noto-glyphs-sc.txt]: ファミリーの組 (組み立ての --sets と同じ順) と塗りの字の一覧 (既定は日本語のもの)
 import sys
 from multiprocessing import Pool

@@ -3,7 +3,7 @@
 #   余り = 中心線の点のうち、元の字形から R 点より離れたもの (余計な線・大きくずれた線)
 # を数える。抜けの多い順・余りの多い順に、build/check.tsv と見本 (check-missing.png・check-extra.png) を書く。
 # 見本の色: 元の字形 = 青・中心線 = 白・抜け = 赤・余り = 黄。
-# 使い方: ~/.venvs/plabo/bin/python -I tools/check_glyphs.py build fonts/NotoSansJP-Thin.otf
+# 使い方: python3 -I tools/check_glyphs.py build fonts/NotoSansJP-Thin.otf
 #         英字の組は: … check_glyphs.py build fonts/NotoSans-Thin.ttf latin
 #         (check-latin.tsv と check-latin-<latin|greek|cyrillic|other>-<missing|extra>.png を書く)
 import sys
