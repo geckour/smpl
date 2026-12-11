@@ -1,5 +1,5 @@
 #!/bin/bash
-# 地域ごとのファミリー (JP・KR・SC・TC・HK) と文字ごとのファミリー (Thai・ThaiLooped・Lao・LaoLooped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala・Myanmar・Khmer・Arabic。12-10 から) で 3 つの太さと可変フォントを
+# 地域ごとのファミリー (JP・KR・SC・TC・HK) と文字ごとのファミリー (Thai・ThaiLooped・Lao・LaoLooped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala・Myanmar・Khmer・Arabic。12-10 から) で 4 つの太さと可変フォントを
 # 組み立て (線端は平ら・角は尖らせる・塗りの字は Noto の字形)、字ごとに検査し、見本を描く。出力は build/
 # (中心線は tools/glyphs.sh で、塗りの字の一覧は tools/filled.py で、先に書いておく)
 # 使い方: リポジトリのどこからでも bash tools/all.sh [ファミリー …] (既定は 22 とも。Python は PYTHON で変えられる。既定は python3)
@@ -43,22 +43,25 @@ family() {
     LAYOUT=
   fi
   C="--sets=$SETS --noto-list=$L"
+  $P $F/verify_font.py $B $S-Thin.ttf 10 $C
   $P $F/verify_font.py $B $S-Light.ttf 30 $C
   $P $F/verify_font.py $B $S-Regular.ttf 60 $C
   $P $F/verify_font.py $B $S-Bold.ttf 100 $C
   # 可変フォント: 間の太さの点が型どおりか (点ごとのずれ)、と、間の太さを切り出して重なりを除いたものの検査
-  $P $F/check_variable.py $B "$S[wght].ttf" 350 550 $C
+  $P $F/check_variable.py $B "$S[wght].ttf" 200 350 550 $C
+  $P $F/instance_font.py "$B/$S[wght].ttf" 200 $B/Instance$R-200.ttf
   $P $F/instance_font.py "$B/$S[wght].ttf" 350 $B/Instance$R-350.ttf
   $P $F/instance_font.py "$B/$S[wght].ttf" 550 $B/Instance$R-550.ttf
+  $P $F/verify_font.py $B Instance$R-200.ttf 20 $C
   $P $F/verify_font.py $B Instance$R-350.ttf 45 $C
   $P $F/verify_font.py $B Instance$R-550.ttf 80 $C
   # 英字の記号の位置合わせ (mark・mkmk のアンカーが、字のずらし分だけ動いているか)
-  $P $F/check_marks.py $B $S-Light.ttf $S-Regular.ttf $S-Bold.ttf Instance$R-350.ttf Instance$R-550.ttf
+  $P $F/check_marks.py $B $S-Thin.ttf $S-Light.ttf $S-Regular.ttf $S-Bold.ttf Instance$R-350.ttf Instance$R-550.ttf
   # GSUB・GPOS を全部引き継いだ文字 (字数の少ないアルファベット・文字ごとのファミリーの文字) の組み方 (同じ文を元のフォントと HarfBuzz で組んで、
   # 字形の並び・送り・記号の位置を比べる)
-  $P $F/check_layout.py $B $S-Light.ttf $S-Regular.ttf $S-Bold.ttf Instance$R-350.ttf Instance$R-550.ttf $LAYOUT
+  $P $F/check_layout.py $B $S-Thin.ttf $S-Light.ttf $S-Regular.ttf $S-Bold.ttf Instance$R-350.ttf Instance$R-550.ttf $LAYOUT
   # ブラウザがウェブフォントを読み込むときの検査 (OTS): TTF・WOFF・WOFF2 で通るか・通したあとも意味が同じか
-  $P $F/check_ots.py $B "$S[wght].ttf" $S-Light.ttf $S-Regular.ttf $S-Bold.ttf
+  $P $F/check_ots.py $B "$S[wght].ttf" $S-Thin.ttf $S-Light.ttf $S-Regular.ttf $S-Bold.ttf
   if is_script $R; then
     MODES="overview variable"
   else
@@ -81,7 +84,7 @@ if [ $# -eq 0 ] || [[ " $* " == *" JP "* ]]; then
   $P $F/specimen.py $B latin
   $P $F/specimen.py $B alphabets
 fi
-# 文字ごとのファミリーの文字の見本 (元の Thin と 3 つの太さ・全部の字を元の字形に重ねたもの。そろっているファミリーで)
+# 文字ごとのファミリーの文字の見本 (元の Thin と 4 つの太さ・全部の字を元の字形に重ねたもの。そろっているファミリーで)
 if [ $# -eq 0 ] || [[ " $* " == *" Thai"* ]] || [[ " $* " == *" Lao"* ]] || [[ " $* " == *" Bengali "* ]] || [[ " $* " == *" Devanagari "* ]] || [[ " $* " == *" Gujarati "* ]] || [[ " $* " == *" Gurmukhi "* ]] || [[ " $* " == *" Tamil "* ]] || [[ " $* " == *" Telugu "* ]] || [[ " $* " == *" Kannada "* ]] || [[ " $* " == *" Malayalam "* ]] || [[ " $* " == *" Oriya "* ]] || [[ " $* " == *" Sinhala "* ]] || [[ " $* " == *" Myanmar "* ]] || [[ " $* " == *" Khmer "* ]] || [[ " $* " == *" Arabic "* ]]; then
   $P $F/specimen.py $B scripts
 fi

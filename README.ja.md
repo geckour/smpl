@@ -52,7 +52,7 @@ Noto と同じく、地域ごとに 5 つのファミリーに分ける。
 
 ### どのファミリーにも共通
 
-- 太さは Light・Regular・Bold の 3 つと、可変フォント (wght 300〜700)
+- 太さは Thin・Light・Regular・Bold の 4 つと、可変フォント (wght 100〜700)。線の太さは、1 em = 1000 で Thin 10・Light 30・Regular 60・Bold 100
 - 元のフォントの GSUB・GPOS (記号の位置合わせ・カーニング・結合の形・チェロキーの別の形・エチオピアの数字のつながる形など) は全部引き継ぐ
 - ファイル名は `smplJP-Regular.ttf`・`smplJP[wght].ttf`・`smplThaiLooped-Regular.ttf` など
 
@@ -61,7 +61,7 @@ Noto と同じく、地域ごとに 5 つのファミリーに分ける。
 [Releases](../../releases) に、ファミリーごとの ZIP を置く。中身は次のとおり。
 
 - `smpl<ファミリー>[wght].ttf`: 可変フォント
-- `static/`: 固定の 3 つ (Light・Regular・Bold)
+- `static/`: 固定の 4 つ (Thin・Light・Regular・Bold)
 - `webfonts/`: ウェブ用の WOFF2
 - `OFL.txt`: ライセンス
 
@@ -77,7 +77,7 @@ Noto と同じく、地域ごとに 5 つのファミリーに分ける。
 
 ### 塗りの部分
 
-- 中心線では表せない塗りの字 (● ■ ★ など) は、Noto の可変フォントの字形を、線の太さに合うウェイトで入れる
+- 中心線では表せない塗りの字 (● ■ ★ など) は、Noto の可変フォントの字形を、線の太さに合うウェイトで入れる。Noto のいちばん細い字形より細くはできないので、Thin でも Light と同じ太さのまま (━ ┣ 【 】 などは、Thin では線の字より太く見える)
 - 塗りの部分のある字は、塗りの部分を外周の輪だけ残してくり抜いてから線にする。そのまま線にすると玉が消え、グジャラート文字の મ が પ と、デーヴァナーガリーの म が प と同じ形になる
   - ¶ ⁋ ᴥ ᵜ
   - グジャラート文字・デーヴァナーガリー・ベンガル文字の、線の端や付け根の玉
@@ -113,8 +113,8 @@ python3 -I tools/package.py build   # 配る ZIP を build/dist/ に作る
 ```
 
 - `glyphs.sh`: 15 分ほど。`bash tools/glyphs.sh Kannada` や `bash tools/glyphs.sh JP` のようにファミリーを選ぶと、そのファミリーだけの字を書き出す
-- `all.sh`: ファミリーごとに 3 つの太さと可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く
-  - 22 のファミリーで 1 時間半ほど。`bash tools/all.sh SC` や `bash tools/all.sh Thai Lao` のようにファミリーを選べる
+- `all.sh`: ファミリーごとに 4 つの太さと可変フォントを組み立て、字ごとの検査と OTS をかけて、見本を描く
+  - 22 のファミリーで 2 時間 15 分ほど。`bash tools/all.sh SC` や `bash tools/all.sh Thai Lao` のようにファミリーを選べる
   - 字数の少ないアルファベットと文字ごとのファミリーの GSUB・GPOS は、`tools/check_layout.py` が、同じ文を元のフォントと HarfBuzz (`hb-shape`) で組んで比べる
 - `package.py`: 中身は「入手」のとおり
 - 道具ごとの説明は、各ファイルの頭にある

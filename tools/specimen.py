@@ -2,14 +2,14 @@
 #   compare: 線端 (丸・平ら・平らで角を尖らせる) と、単純化の許容 (6%・3%・2%) を比べる → compare.png
 #            (build_font.py で作った Caps-*.ttf と Tol*.ttf を使う)
 #   kanji: JIS 第 1 水準の漢字 2,965 字を、標準の太さで並べる → kanji-1.png
-#   overview: 3 つの太さで、英字・かな・文と Noto の字形のまま入れた字 → overview.png
+#   overview: 4 つの太さで、英字・かな・文と Noto の字形のまま入れた字 → overview.png
 #   variable: 可変フォントの太さを段階で並べる → variable.png
-#   latin: 英字 (ラテン・ギリシャ・キリル。Noto Sans から): カーニングのあり・なし・記号の位置合わせのあり・なし・3 つの太さの文・
+#   latin: 英字 (ラテン・ギリシャ・キリル。Noto Sans から): カーニングのあり・なし・記号の位置合わせのあり・なし・4 つの太さの文・
 #          英字の組の全部の字 → latin.png・latin-chars.png
 #          (前のフォントを渡すと、前と今を並べる見本も描く → latin-before.png)
-#   vertical: 縦組み (FreeType と raqm。縦の字形に置き換わる vert は自動): 元の Noto Sans JP Thin と 3 つの太さ → vertical.png
+#   vertical: 縦組み (FreeType と raqm。縦の字形に置き換わる vert は自動): 元の Noto Sans JP Thin と 4 つの太さ → vertical.png
 #             (行の中心に細い線。フォントのファイル名を渡すと、そのフォントの Regular の名前の代わりに使う)
-#   alphabets: 字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・エチオピア。12-10 から): 元の Thin と 3 つの太さの
+#   alphabets: 字数の少ないアルファベット (ヘブライ・アルメニア・ジョージア・チェロキー・エチオピア。12-10 から): 元の Thin と 4 つの太さの
 #             字母と語 → alphabets.png・全部の字を元の字形に重ねたもの → alphabets-chars.png
 #   scripts: 文字ごとのファミリー (Thai・ThaiLooped・Lao・LaoLooped・Bengali・Devanagari・Gujarati・Gurmukhi・Tamil・Telugu・Kannada・Malayalam・Oriya・Sinhala・Myanmar・Khmer・Arabic。12-10 から): 同じく、ファミリーごとのフォントで → scripts.png・scripts-chars.png
 # 使い方: python3 -I tools/specimen.py build compare|kanji|overview|variable|latin|vertical|alphabets|scripts [可変フォント|前のフォント] [--family=JP]
@@ -29,6 +29,7 @@ sys.argv = [a for a in sys.argv if not a.startswith("--family=")]
 base, mode = Path(sys.argv[1]), sys.argv[2]
 STEM = f"smpl{FAMILY}"  # フォントのファイル名の頭
 JP_STEM = "smplJP"
+STYLES = ("Thin", "Light", "Regular", "Bold")  # 固定のフォントの太さ (Thin は 12-11 から)
 SUFFIX = "" if FAMILY == "JP" else f"-{FAMILY.lower()}"  # 出力の名前の末尾
 # ファミリーごとの文 (overview)。英字の行のあとに並べる
 FAMILY_TEXT = {
@@ -169,7 +170,7 @@ def kanji():
 
 
 def overview():
-    """3 つの太さで、英字・ファミリーの文と、Noto の字形のまま入れた字 (noto-glyphs-<地域>.txt・noto-latin-glyphs.txt) を並べる → overview.png"""
+    """4 つの太さで、英字・ファミリーの文と、Noto の字形のまま入れた字 (noto-glyphs-<地域>.txt・noto-latin-glyphs.txt) を並べる → overview.png"""
     noto = [line[0] for name in (NOTO_LIST, "noto-latin-glyphs.txt")
             for line in (Path(__file__).parent / name).read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
     rows = [
@@ -179,9 +180,9 @@ def overview():
     ] + FAMILY_TEXT[FAMILY] + ["".join(noto[k:k + 48]) for k in range(0, len(noto), 48)]
     size, W, PAD = 32, 2000, 30
     block = PAD + 30 + len(rows) * int(size * 1.55) + PAD
-    image = Image.new("RGB", (W, block * 3), BG)
+    image = Image.new("RGB", (W, block * len(STYLES)), BG)
     draw = ImageDraw.Draw(image)
-    for i, style in enumerate(["Light", "Regular", "Bold"]):
+    for i, style in enumerate(STYLES):
         font = ImageFont.truetype(str(base / f"{STEM}-{style}.ttf"), size)
         y = i * block + PAD
         draw.text((PAD, y), style, font=label_font, fill=LABEL)
@@ -211,14 +212,14 @@ VARIABLE_TEXT = {"Thai": ("Aa Rg & สวัสดี ภาษาไทย ป�
 
 
 def variable():
-    """可変フォント (smpl<地域>[wght].ttf) を、wght を 300 から 700 まで 50 ずつ変えて並べ、型の太さ (300・400・700) は固定のフォントと
+    """可変フォント (smpl<地域>[wght].ttf) を、wght を 100 から 700 まで 50 ずつ変えて並べ、型の太さ (100・300・400・700) は固定のフォントと
     交互に並べて比べる。Noto の字形のまま入れた字を 3 つの太さで、最後に角とつなぎ目を大きく描く → variable.png
     (FreeType が、重なったままの輪郭を塗る。Mac の描画で見るのは coretext_specimen.swift)"""
     path = str(sys.argv[3]) if len(sys.argv) > 3 else str(base / f"{STEM}[wght].ttf")
     text, big = VARIABLE_TEXT.get(FAMILY, ("Aa Rg & あア 永東京 研究所の植物に水をやる", "永東京 Wx 必"))
     size, big_size, W, PAD = 44, 150, 1500, 30
-    weights = list(range(300, 701, 50))
-    statics = {300: "Light", 400: "Regular", 700: "Bold"}
+    weights = list(range(100, 701, 50))
+    statics = {100: "Thin", 300: "Light", 400: "Regular", 700: "Bold"}
     rows = len(weights) + len(statics)
     noto = "【お知らせ】★●■◆▲※ ━┣█ ❶➊"  # Noto の字形のまま入れた字 (重なりを残した Noto の輪郭を補間する)
     if FAMILY in VARIABLE_TEXT:  # 文字ごとのファミリー: 英字の組と英字の記号の組の塗りの字
@@ -239,14 +240,14 @@ def variable():
             draw.text((PAD + 140, y), text, font=static, fill=FG)
             y += size + 26
     y += 40
-    for weight in (300, 500, 700):
+    for weight in (100, 400, 700):
         font = ImageFont.truetype(path, size)
         font.set_variation_by_axes([weight])
         draw.text((PAD, y + 12), f"wght {weight}", font=label_font, fill=LABEL)
         draw.text((PAD + 140, y), noto, font=font, fill=FG)
         y += size + 26
     y += 40
-    for weight in (300, 500, 700):
+    for weight in (100, 400, 700):
         font = ImageFont.truetype(path, big_size)
         font.set_variation_by_axes([weight])
         draw.text((PAD, y + 12), f"wght {weight}", font=label_font, fill=LABEL)
@@ -261,7 +262,7 @@ MARK_TEXT = "x\u0301 q\u0303 ŋ\u0301 ɛ\u0300 v\u0302\u0301 " + unicodedata.nor
 
 
 def latin():
-    """英字: カーニングのあり・なし (Regular)・3 つの太さの文 → latin.png。英字の組の全部の字 → latin-chars.png。
+    """英字: カーニングのあり・なし (Regular)・4 つの太さの文 → latin.png。英字の組の全部の字 → latin-chars.png。
     前のフォントを渡すと、ラテン 1 などの字を前と今で並べる → latin-before.png (前は Noto Sans JP から作った字)"""
     W, PAD = 2000, 30
     kern_text = "AVATAR WAVE Toyota Ty. LT P, Vo «Yes» ГАРЬ ТЯГА Γύψος ΤΑΥ"
@@ -272,7 +273,7 @@ def latin():
     ]
     size = 44
     regular = str(base / f"{JP_STEM}-Regular.ttf")
-    height = PAD + 4 * (30 + 72) + 30 + 3 * (30 + len(texts) * int(size * 1.6)) + PAD
+    height = PAD + 4 * (30 + 72) + 30 + len(STYLES) * (30 + len(texts) * int(size * 1.6)) + PAD
     image = Image.new("RGB", (W, height), BG)
     draw = ImageDraw.Draw(image)
     y = PAD
@@ -288,7 +289,7 @@ def latin():
         draw.text((PAD, y), MARK_TEXT, font=ImageFont.truetype(regular, 56), fill=FG, features=features)
         y += 72
     y += 30
-    for style in ("Light", "Regular", "Bold"):
+    for style in STYLES:
         font = ImageFont.truetype(str(base / f"{JP_STEM}-{style}.ttf"), size)
         draw.text((PAD, y), style, font=label_font, fill=LABEL)
         y += 30
@@ -351,12 +352,12 @@ FAMILY_VERTICAL = {  # JP 以外のファミリーの縦組みの文
 
 
 def vertical():
-    """縦組みの見本: 元の Noto Sans <地域> Thin (参照) と 3 つの太さを、右から左へ行を並べる → vertical.png"""
+    """縦組みの見本: 元の Noto Sans <地域> Thin (参照) と 4 つの太さを、右から左へ行を並べる → vertical.png"""
     size, pitch, PAD = 40, 64, 30
     lines = VERTICAL_TEXT if FAMILY == "JP" else FAMILY_VERTICAL[FAMILY]
     fonts = [(f"Noto Sans {FAMILY} Thin (元)", str(Path(__file__).parent.parent / f"fonts/NotoSans{FAMILY}-Thin.otf"))] + [
         (style, str(base / (sys.argv[3].replace("Regular", style) if len(sys.argv) > 3 else f"{STEM}-{style}.ttf")))
-        for style in ("Light", "Regular", "Bold")]
+        for style in STYLES]
     panel = len(lines) * pitch + 40
     height = PAD + 40 + max(len(t) for t in lines) * size + 60 + PAD
     image = Image.new("RGB", (PAD + len(fonts) * panel + PAD, height), BG)
@@ -398,12 +399,12 @@ SCRIPT_TEXT = [(name, heading, [(t, None) for t in text]) for name, heading, tex
 
 def script_sheets(entries, out_stem, font_stem, heading_suffix=""):
     """GSUB・GPOS を全部引き継いだ文字の見本: entries (元のフォントの名前, 見出し, [(文, feature)]) ごとに、元の Noto Sans <名前> Thin と
-    3 つの太さで文を並べる → <out_stem>.png。全部の字を、元の字形 (青) に Light (白) を重ねて並べる → <out_stem>-chars.png。
+    4 つの太さで文を並べる → <out_stem>.png。全部の字を、元の字形 (青) に Light (白) を重ねて並べる → <out_stem>-chars.png。
     font_stem(名前): このフォントのファイル名の頭"""
     from PIL import ImageChops
     fonts_dir = Path(__file__).parent.parent / "fonts"
     size, W, step = 34, 1800, 52
-    rows = sum(len(texts) for _, _, texts in entries) * 4
+    rows = sum(len(texts) for _, _, texts in entries) * (1 + len(STYLES))
     image = Image.new("RGB", (W, 30 + len(entries) * 60 + rows * step), BG)
     draw = ImageDraw.Draw(image)
     y = 20
@@ -411,7 +412,7 @@ def script_sheets(entries, out_stem, font_stem, heading_suffix=""):
         draw.text((20, y), f"{heading} ({name}){heading_suffix}", font=label_font, fill=FG)
         y += 36
         fonts = [(f"Noto Sans {name.replace('Looped', ' Looped')} Thin (元)", fonts_dir / f"NotoSans{name}-Thin.ttf", LABEL)] + [
-            (style, base / f"{font_stem(name)}-{style}.ttf", FG) for style in ("Light", "Regular", "Bold")]
+            (style, base / f"{font_stem(name)}-{style}.ttf", FG) for style in STYLES]
         for text, feature in texts:
             for label, path, color in fonts:
                 font = ImageFont.truetype(str(path), size)
@@ -452,15 +453,15 @@ def script_sheets(entries, out_stem, font_stem, heading_suffix=""):
 
 
 def alphabets():
-    """字数の少ないアルファベット (12-10 から): 元の Thin と 3 つの太さの字母と語 → alphabets.png・全部の字を元の字形に重ねたもの →
+    """字数の少ないアルファベット (12-10 から): 元の Thin と 4 つの太さの字母と語 → alphabets.png・全部の字を元の字形に重ねたもの →
     alphabets-chars.png (JP のファミリーで)"""
     script_sheets(ALPHABET_TEXT, "alphabets", lambda name: JP_STEM)
 
 
 def scripts():
-    """文字ごとのファミリー (タイ・ラオなど。12-10 から): ファミリーごとに、元の Thin と 3 つの太さの文 → scripts.png・全部の字を元の字形に
+    """文字ごとのファミリー (タイ・ラオなど。12-10 から): ファミリーごとに、元の Thin と 4 つの太さの文 → scripts.png・全部の字を元の字形に
     重ねたもの → scripts-chars.png (それぞれのファミリーのフォント smpl<文字>-*.ttf で。build にあるファミリーだけ)"""
-    entries = [e for e in SCRIPT_TEXT if (base / f"smpl{e[0]}-Regular.ttf").exists()]
+    entries = [e for e in SCRIPT_TEXT if all((base / f"smpl{e[0]}-{style}.ttf").exists() for style in STYLES)]  # 太さがそろったファミリーだけ
     script_sheets(entries, "scripts", lambda name: f"smpl{name}")
 
 

@@ -1,5 +1,5 @@
 # 線の文字のフォント: glyphs.sh が書き出した中心線を、一定の太さに太らせて輪郭にし、TrueType のフォントにする。
-# 太さを変えて 3 つのウェイトを作る (重なりを除く)。--variable を付けると、同じ 3 つを型にした可変フォント (重なりを残す) も作る。
+# 太さを変えて 4 つのウェイトを作る (重なりを除く)。--variable を付けると、同じ 4 つを型にした可変フォント (重なりを残す) も作る。
 # 使い方: python3 -I tools/build_font.py build [--sets latin,jp] [--caps round|flat|flat-miter]
 #         [--only <字のファイル>] [--name <ファイル名の頭>] [--family <ファミリー名>] [--weights Light,Regular,Bold] [--noto <Noto Sans JP の可変フォント>] [--variable]
 #   --family: ファミリー名 (既定は FAMILY)。地域ごとのファミリー (12-09 から。Noto と同じ分け方) で
@@ -19,8 +19,8 @@
 #   --noto: 中心線では表せない塗りの字 (tools/noto-glyphs-jp.txt) を、Noto Sans JP の可変フォントから、線の太さに合う
 #           ウェイトの字形のまま入れる (filled.py が一覧を書く)。--noto-list で一覧のファイルを変えられる (ほかのファミリーは
 #           Noto Sans <地域> の可変フォントと noto-glyphs-<地域>.txt)
-#   --variable: 可変フォント <名前>[wght].ttf も作る (flat-miter だけ。12-08 から)。軸は wght 300〜700 で、
-#           Light (300)・Regular (400、既定)・Bold (700) の 3 つを型にする。型は <出力>/masters/ に書く
+#   --variable: 可変フォント <名前>[wght].ttf も作る (flat-miter だけ。12-08 から)。軸は wght 100〜700 で、
+#           Thin (100。12-11 から)・Light (300)・Regular (400、既定)・Bold (700) の 4 つを型にする。型は <出力>/masters/ に書く
 #   --latin-layout: 英字の元のフォント (fonts/NotoSans-Thin.ttf) の GPOS の kern・mark・mkmk と GSUB の ccmp を、英字の組の字の分だけ
 #           引き継ぐ (12-09 から)。GDEF も一緒に。英字は太らせた分の送り幅を左右に同じだけ
 #           足して字を右にずらすので、kern の値はそのまま、mark・mkmk のアンカーはその字のずらし分だけ右へ動かす (shift_anchors)。
@@ -75,8 +75,8 @@ DATA_UNITS = 200  # 中心線のデータの目盛り (1 em)
 UPM = 1000
 SCALE = UPM // DATA_UNITS
 FAMILY = "smpl"  # 名前 (12-11 から。Noto・Source・Google を名前に使わない)
-# バージョン (12-11 から 1.000。名前の欄と head の fontRevision を同じ数から書く。前は名前の欄だけ「0.500; prototype」で、head の 1.0 と食い違っていた)
-FONT_REVISION = 1.0
+# バージョン (名前の欄と head の fontRevision を同じ数から書く。12-11 に 1.000 で公開し、Thin を足して 1.100)
+FONT_REVISION = 1.1
 VERSION = f"Version {FONT_REVISION:.3f}"
 # 縦・横のメトリクス (12-09 から。Noto Sans JP と同じ値): 行の高さは hhea と usWinAscent・usWinDescent の 1160 + 288 = 1.448 em
 # (前は仮の 1100 + 300)。sTypoAscender・sTypoDescender は字面の枠 (ideographic em-box) にする (OS/2 の仕様: 縦組みもする CJK の
@@ -89,7 +89,8 @@ TYPO_ASCENT, TYPO_DESCENT = 880, -120  # em-box (BASE の ideo と同じ)
 VERT_ORIGIN = 880  # 縦組みの原点の高さ (em-box の上。Noto Sans JP の VORG の既定)。英字の組の字も、これと送り 1 em
 VHEA_ASCENT, VHEA_DESCENT = 500, -500  # 縦組みの行の、中心線から左右の幅 (Noto Sans JP と同じ)
 # スタイルの名前 → (usWeightClass = 可変フォントの wght の値, 線の太さ (1 em = 1000))
-WEIGHTS = {"Light": (300, 30), "Regular": (400, 60), "Bold": (700, 100)}
+# Thin は 12-11 から (可変フォントの細い端を、Light の 3 分の 1 の太さまで下げる)
+WEIGHTS = {"Thin": (100, 10), "Light": (300, 30), "Regular": (400, 60), "Bold": (700, 100)}
 DEFAULT_STYLE = "Regular"  # 可変フォントの既定の型
 HALF_MAX = max(width for _, width in WEIGHTS.values()) / 2  # 曲がり角の内側が折り返すかを、いちばん太い型の太さの半分で見る
 MITER_LIMIT = 2.0  # 尖らせる角の、頂点から先までの長さの上限 (太さの半分の倍数)。超えたら四角く切る (Clipper の JT_MITER と同じ)
@@ -348,9 +349,14 @@ def label(key) -> str:
     return key if isinstance(key, str) else f"U+{key:04X}{chr(key)}"
 
 
-def extra_advance(width: float, proportional: bool) -> int:
-    """英字などの、線を太らせた分の送り幅の足し (左右に半分ずつ)。太さに比例する (30・60・100 → 4・34・74)"""
-    return max(0, round(width - THIN_STEM)) if proportional else 0
+def extra_advance(width: float, proportional: bool, advance: float | None = None) -> int:
+    """英字などの、線を太らせた分の送り幅の足し (左右に半分ずつ)。太さに比例する (10・30・60・100 → −16・4・34・74)。THIN_STEM より細い線では
+    負になり、字間を詰める (12-11 から。前は 0 で止めていたが、太さに対してまっすぐでないと、可変フォントの型の間でずれる)。advance (元の送り幅) を
+    渡すと、送り幅が負にならない所 (−advance) で止める (Thin で、元の送り幅が 16 より狭い字形。グルムキーの 2 つとカンナダの 1 つ)"""
+    if not proportional:
+        return 0
+    extra = round(width - THIN_STEM)
+    return extra if advance is None else max(extra, -round(advance))
 
 
 # ---- flat-miter の輪郭の型 (点 = (基点 x, 基点 y, 向き x, 向き y)。太さの半分 h のときの位置は 基点 + h × 向き) ----
@@ -1154,7 +1160,7 @@ def build(glyphs, style: str, caps: str, out: Path, pool, noto=None, kerning=Non
     width = WEIGHTS[style][1]
     codes = ordered(set(glyphs) | set(noto))
     lines = [c for c in codes if c not in noto]
-    extras = {c: extra_advance(width, glyphs[c][2]) for c in lines}
+    extras = {c: extra_advance(width, glyphs[c][2], glyphs[c][0]) for c in lines}
     tasks = [(NOTDEF, width, caps, 0, ())] + [(glyphs[c][1], width, caps, extras[c] // 2, HEADLINE_ENDS.get(c, ())) for c in lines]
     results = pool.map(recorded, tasks, chunksize=64)
     values = {".notdef": results[0], **{glyph_name(c): v for c, v in zip(lines, results[1:])}, **{glyph_name(c): noto[c][1] for c in noto}}
@@ -1164,12 +1170,12 @@ def build(glyphs, style: str, caps: str, out: Path, pool, noto=None, kerning=Non
 
 
 def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=None, layout=None):
-    """可変フォント (軸 wght。WEIGHTS の 3 つを型にし、DEFAULT_STYLE が既定)。notos: スタイルごとの Noto の字形 (重なりを残したもの)"""
+    """可変フォント (軸 wght。WEIGHTS の 4 つを型にし、DEFAULT_STYLE が既定)。notos: スタイルごとの Noto の字形 (重なりを残したもの)"""
     styles = list(WEIGHTS)
     codes = ordered(set(glyphs) | set(notos[0]))
     lines = [c for c in codes if c not in notos[0]]
-    placements = lambda proportional: [(WEIGHTS[s][1] / 2, extra_advance(WEIGHTS[s][1], proportional) // 2) for s in styles]  # noqa: E731
-    tasks = [(NOTDEF, placements(False), ())] + [(glyphs[c][1], placements(glyphs[c][2]), HEADLINE_ENDS.get(c, ())) for c in lines]
+    placements = lambda proportional, advance: [(WEIGHTS[s][1] / 2, extra_advance(WEIGHTS[s][1], proportional, advance) // 2) for s in styles]  # noqa: E731
+    tasks = [(NOTDEF, placements(False, None), ())] + [(glyphs[c][1], placements(glyphs[c][2], glyphs[c][0]), HEADLINE_ENDS.get(c, ())) for c in lines]
     results = pool.map(master_recorded, tasks, chunksize=64)
     masters_dir.mkdir(parents=True, exist_ok=True)
     document = DesignSpaceDocument()
@@ -1178,9 +1184,9 @@ def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=No
     for i, style in enumerate(styles):
         noto = notos[i]
         values = {".notdef": results[0][i], **{glyph_name(c): r[i] for c, r in zip(lines, results[1:])}, **{glyph_name(c): noto[c][1] for c in noto}}
-        advances = {".notdef": 600, **{glyph_name(c): glyphs[c][0] + extra_advance(WEIGHTS[style][1], glyphs[c][2]) for c in lines},
+        advances = {".notdef": 600, **{glyph_name(c): glyphs[c][0] + extra_advance(WEIGHTS[style][1], glyphs[c][2], glyphs[c][0]) for c in lines},
                     **{glyph_name(c): noto[c][0] for c in noto}}
-        shifts = {glyph_name(c): extra_advance(WEIGHTS[style][1], glyphs[c][2]) // 2 for c in lines if glyphs[c][2]}
+        shifts = {glyph_name(c): extra_advance(WEIGHTS[style][1], glyphs[c][2], glyphs[c][0]) // 2 for c in lines if glyphs[c][2]}
         path = assemble(codes, values, advances, style, FAMILY, masters_dir / f"{out.stem.split('[')[0]}-{style}.ttf", overlaps=True,
                         kerning=kerning, attach=False, layout=layout, shifts=shifts)
         document.addSourceDescriptor(path=str(path), location={"Weight": WEIGHTS[style][0]}, styleName=style, familyName=FAMILY)
@@ -1213,7 +1219,7 @@ def main():
     parser.add_argument("--only")
     parser.add_argument("--name", default="smpl")
     parser.add_argument("--family", help=f"ファミリー名 (既定は {FAMILY}。中国語の地域のファミリーは '{FAMILY} SC' など)")
-    parser.add_argument("--weights", default="Light,Regular,Bold")
+    parser.add_argument("--weights", default="Thin,Light,Regular,Bold")
     parser.add_argument("--noto", help="Noto Sans JP の可変フォント (fonts/NotoSansJP-VF.ttf)")
     parser.add_argument("--noto-list", default=str(Path(__file__).parent / NOTO_LISTS[0]))
     parser.add_argument("--noto-latin", help="Noto Sans の可変フォント (fonts/NotoSans-VF.ttf)。英字の組の塗りの記号に")

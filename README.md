@@ -52,7 +52,7 @@ Each is made from the Noto Sans font of the same name, such as Noto Sans Thai.
 
 ### In every family
 
-- Light, Regular and Bold, and a variable font (wght 300–700).
+- Thin, Light, Regular and Bold, and a variable font (wght 100–700). The strokes are 10, 30, 60 and 100 units wide (1 em = 1000).
 - The GSUB and GPOS tables of the source fonts are kept in full, so mark positioning, kerning, conjuncts and alternate forms work as in Noto.
 - File names such as `smplJP-Regular.ttf`, `smplJP[wght].ttf` and `smplThaiLooped-Regular.ttf`.
 
@@ -61,7 +61,7 @@ Each is made from the Noto Sans font of the same name, such as Noto Sans Thai.
 The fonts are on the [Releases](../../releases) page, one zip per family:
 
 - `smpl<Family>[wght].ttf`: the variable font
-- `static/`: Light, Regular and Bold
+- `static/`: Thin, Light, Regular and Bold
 - `webfonts/`: WOFF2 files for the web
 - `OFL.txt`: the license
 
@@ -77,7 +77,7 @@ Install either the variable font or the static fonts, not both, as they share th
 
 ### Filled parts
 
-- Filled symbols that a centre line cannot show (● ■ ★ and so on) are taken from the Noto variable fonts, at the weight that matches the stroke.
+- Filled symbols that a centre line cannot show (● ■ ★ and so on) are taken from the Noto variable fonts, at the weight that matches the stroke. They cannot be thinner than the thinnest Noto weight, so in Thin they stay as in Light (━ ┣ 【 】 and the like look heavier than the strokes).
 - Filled parts of letters are hollowed into rings before tracing. Traced as they are, the balls would vanish, and Gujarati મ would look like પ, and Devanagari म like प.
   - ¶ ⁋ ᴥ ᵜ
   - the balls on stroke ends and roots in Gujarati, Devanagari and Bengali
@@ -113,8 +113,8 @@ python3 -I tools/package.py build   # writes the zips to build/dist/
 ```
 
 - `glyphs.sh`: about 15 minutes. Name a family, such as `bash tools/glyphs.sh Kannada`, to write only that family.
-- `all.sh`: builds the three weights and the variable font of each family, checks every glyph, runs OTS, and draws specimens.
-  - About 90 minutes for all 22 families. Name families, such as `bash tools/all.sh Thai Lao`, to build only those.
+- `all.sh`: builds the four weights and the variable font of each family, checks every glyph, runs OTS, and draws specimens.
+  - About two and a quarter hours for all 22 families. Name families, such as `bash tools/all.sh Thai Lao`, to build only those.
   - `tools/check_layout.py` shapes the same text with the source font and the built font in HarfBuzz (`hb-shape`), and compares them.
 - `package.py`: writes the zips described in Download.
 - Each tool is described at the top of its file, in Japanese.

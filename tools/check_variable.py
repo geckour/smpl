@@ -26,9 +26,19 @@ def width_at(weight: float) -> float:
     raise ValueError(weight)
 
 
+def shift_at(weight: float, proportional: bool, advance: float) -> float:
+    """wght の値での字のずらし: 型ごとのずらし (build_font.extra_advance の半分) を、型の間はまっすぐに補間 (可変フォントと同じ。12-11 から。
+    送り幅が負にならない所で止める字形 (Thin のグルムキーの 2 つとカンナダの 1 つ) は、太さの式からは出せないため)"""
+    stops = sorted(bf.WEIGHTS.values())
+    for (w0, s0), (w1, s1) in zip(stops, stops[1:]):
+        if w0 <= weight <= w1:
+            h0, h1 = (bf.extra_advance(s, proportional, advance) // 2 for s in (s0, s1))
+            return h0 + (h1 - h0) * (weight - w0) / (w1 - w0)
+    raise ValueError(weight)
+
+
 def deviation(task):
-    code, polylines, proportional, coordinates, width, ends = task
-    shift = max(0.0, width - bf.THIN_STEM) / 2 if proportional else 0.0
+    code, polylines, shift, coordinates, width, ends = task
     # 横線でつながる文字 (ベンガル文字・デーヴァナーガリー・グルムキー文字。12-10 から) の延ばす横線の端も、組み立てと同じく型の上で延ばす
     expected = [p for contour in bf.evaluate(bf.extend_ends(bf.stroke_templates(polylines), ends), width / 2, shift) for p in contour]
     if len(expected) != len(coordinates):
@@ -54,7 +64,7 @@ def main():
             if bf.source_of(code) in noto or bf.glyph_name(code) not in names or not polylines:
                 continue
             coordinates, _, _ = glyf[bf.glyph_name(code)].getCoordinates(glyf)
-            tasks.append((code, polylines, proportional, [tuple(p) for p in coordinates], width, bf.HEADLINE_ENDS.get(code, ())))
+            tasks.append((code, polylines, shift_at(weight, proportional, advance), [tuple(p) for p in coordinates], width, bf.HEADLINE_ENDS.get(code, ())))
         with Pool() as pool:
             results = pool.map(deviation, tasks, chunksize=64)
         bad = sorted([r for r in results if r[1] > LIMIT], key=lambda r: -r[1])

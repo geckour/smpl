@@ -6,6 +6,7 @@
 # 縦書きの字形 (<地域>vert.txt。cmap にない) も、字の名前で見る
 # 使い方: python3 -I tools/verify_font.py build smplJP-Regular.ttf 60 [round|flat|flat-miter]
 #   [--sets=latin,sc,scvert] [--noto-list=tools/noto-glyphs-sc.txt]: ファミリーの組 (組み立ての --sets と同じ順) と塗りの字の一覧 (既定は日本語のもの)
+import math
 import sys
 from multiprocessing import Pool
 from pathlib import Path
@@ -21,17 +22,20 @@ EM = 150  # 1 em の点の数
 CW, CH = 260, 260  # 基線の下 600 単位まで (12-10 から。デーヴァナーガリーの下の記号 ॣ は −355 まで届き、220 では絵の下の端で切れて食い違いに数えた)
 BX, BY = 70, 170  # 字の左の端の外 466 単位まで (12-10 から。タミルのフォントの ᳚ は送り幅 0 のまま −348 まで届き、30 では絵の左の端で切れた)
 LIMIT = 10  # これより多く食い違う字を挙げる (点。縁の 2 点までのずれは数えない)
+MIN_LINE = 3  # 線がこの点の数より細くなる太さ (Thin の 10 など。12-11 から) は、EM・CW・CH・BX・BY を整数倍して大きく描く (1.5 点では塗り方の違いを食い違いに数えた)
 FONT = None
 WIDTH = None
 CAPS = None
 
 
 def init(font_path, width, caps):
-    global FONT, WIDTH, CAPS
+    global FONT, WIDTH, CAPS, EM, CW, CH, BX, BY
     font = TTFont(font_path)
     FONT = font["glyf"]
     WIDTH = width
     CAPS = caps
+    k = max(1, math.ceil(MIN_LINE / (width * EM / bf.UPM)))
+    EM, CW, CH, BX, BY = EM * k, CW * k, CH * k, BX * k, BY * k
 
 
 def rasterized(code, width=CW, bx=BX, height=CH, by=BY):
@@ -59,7 +63,7 @@ def check(item):
     code, (advance, polylines, proportional), ends = item
     if not polylines:
         return code, 0
-    shift = (max(0, round(WIDTH - bf.THIN_STEM)) if proportional else 0) // 2
+    shift = bf.extra_advance(WIDTH, proportional, advance) // 2  # 組み立てと同じ
     s = EM / bf.UPM
     # 絵の幅: 字の右の端が CW に収まらない字は、その字の右の端まで広げる (12-11 から。マラヤーラム文字の ശ്ച の合字は送り幅 1,365 で、
     # 絵からはみ出した輪郭を塗ると絵の右の端の列が塗られ、食い違いに数えた。⸻ やタミルの ௵ も絵からはみ出し、はみ出した所は比べていなかった)
