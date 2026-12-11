@@ -1116,10 +1116,13 @@ def assemble(codes, values, advances, style: str, family: str, out: Path, overla
             vertical_metrics[name] = (advance, origin - getattr(glyf_table[name], "yMax", 0))
         fb.setupVerticalMetrics(vertical_metrics)
         fb.setupVerticalHeader(ascent=VHEA_ASCENT, descent=VHEA_DESCENT, lineGap=0)
+    # Regular・Bold 以外 (Thin・Light) は、ファミリー名に太さを入れ、スタイルを Regular にする (Noto Sans Thin と同じ書き方。12-12 から)。
+    # 前はファミリー名が Regular と同じで、Windows の GDI が Thin・Light・Regular を同じ「smpl JP」の Regular として数え、取り違えた
+    ribbi = style in ("Regular", "Bold")
     fb.setupNameTable({
         "copyright": " ".join(COPYRIGHTS),
-        "familyName": family,
-        "styleName": style if style in ("Regular", "Bold") else "Regular",
+        "familyName": family if ribbi else f"{family} {style}",
+        "styleName": style if ribbi else "Regular",
         "uniqueFontIdentifier": f"{VERSION};{family.replace(' ', '')}-{style}",
         "fullName": f"{family} {style}",
         "version": VERSION,
@@ -1129,7 +1132,9 @@ def assemble(codes, values, advances, style: str, family: str, out: Path, overla
         "typographicFamily": family,
         "typographicSubfamily": style,
     })
-    selection = (1 << 5) if style == "Bold" else (1 << 6) if style == "Regular" else 0  # USE_TYPO_METRICS (1 << 7) は付けない
+    # Bold のほかは、名前の欄のスタイルが Regular なので、REGULAR の印 (1 << 6) を付ける (Noto Sans Thin と同じ。12-12 から。前は Thin・Light が 0)。
+    # USE_TYPO_METRICS (1 << 7) は付けない
+    selection = (1 << 5) if style == "Bold" else (1 << 6)
     # fsType は 0 (埋め込みの制限なし。元の Noto と同じ。12-11 から。前は指定せず、fontTools の既定の 4 = プレビューと印刷のみ だった)
     fb.setupOS2(
         version=4, usWeightClass=weight_class, fsSelection=selection, achVendID="NONE", fsType=0,

@@ -62,9 +62,11 @@ def main():
     family = base_family if style else f"{base_family} W{weight:g}"
     style = style or "Regular"
     ps = f"{family.replace(' ', '')}-{style}"
+    # Thin・Light は、名前の 1 番に太さを入れ、2 番を Regular にする (build_font.assemble と同じ。12-12 から)
+    ribbi = style in ("Regular", "Bold")
     name = font["name"]
     name.removeNames(nameID=25)
-    for name_id, value in ((1, family), (2, style if style in ("Regular", "Bold") else "Regular"), (3, f"{bf.VERSION};{ps}"),
+    for name_id, value in ((1, family if ribbi else f"{family} {style}"), (2, style if ribbi else "Regular"), (3, f"{bf.VERSION};{ps}"),
                            (4, f"{family} {style}"), (6, ps), (16, family), (17, style)):
         name.setName(value, name_id, 3, 1, 0x409)
     font["OS/2"].usWeightClass = round(weight)
