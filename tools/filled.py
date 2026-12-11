@@ -3,8 +3,8 @@
 # 数える。Thin の線は 1 em の 2.6% ほど (5 点。2〜3 回で消える) なので、DEPTH 回以上かかる字を塗りの字とする。結合文字は外す。
 # 出力: build/depth.tsv (全部の字の回数。jp 以外の組は depth-<組>.tsv)・tools/noto-glyphs-jp.txt (選んだ字。手で足し引きしてよい)
 # 使い方: python3 -I tools/filled.py build fonts/NotoSansJP-Thin.otf [<組の名前> <一覧の出力先>]
-#   組の名前 (既定 jp。コンマで並べられる) は、字を読む build/<組>.txt。地域ごとのファミリー (12-09 のあなたの「1: c」「Noto の分け方を
-#   踏襲したいです」) は、tools/filled.py build fonts/NotoSansSC-Thin.otf sc tools/noto-glyphs-sc.txt のように地域ごとに書く (KR は kr,hangul)
+#   組の名前 (既定 jp。コンマで並べられる) は、字を読む build/<組>.txt。地域ごとのファミリー (12-09 から) は、
+#   tools/filled.py build fonts/NotoSansSC-Thin.otf sc tools/noto-glyphs-sc.txt のように地域ごとに書く (KR は kr,hangul)
 import collections
 import sys
 import unicodedata
@@ -16,8 +16,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 EM = 200
 DEPTH = 10  # これ以上の回数で消える字を、塗りの字とする (半径 0.05 em ほど。8〜9 回は「，．：；÷∴」など点の大きい字で、中心線のままにする)
 # 回数では塗りの字になるが、線にする字: ※ は点が大きいだけで、線にすると太さに合う (Noto Sans JP の ※ は wght 100〜900 で形が変わらない。
-# 12-09 のあなたの「どちらもおすすめの形でお願いします」。細線化で消える点は FontGlyphs.kt が点にして描く)。¶ は塗りの玉をくり抜いて輪にし
-# (tolerances.tsv の hollow)、ℊ ℮ は太い線の真ん中を線にする (12-10 のあなたの「¶ は C、ℊ ℮ は A」「2: a」= どのファミリーも)
+# 12-09 から。細線化で消える点は FontGlyphs.kt が点にして描く)。¶ は塗りの玉をくり抜いて輪にし
+# (tolerances.tsv の hollow)、ℊ ℮ は太い線の真ん中を線にする (12-10 から。どのファミリーも)
 KEEP_LINES = {"※", "¶", "ℊ", "℮"}
 FONT = None
 

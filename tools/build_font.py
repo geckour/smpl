@@ -2,39 +2,39 @@
 # 太さを変えて 3 つのウェイトを作る (重なりを除く)。--variable を付けると、同じ 3 つを型にした可変フォント (重なりを残す) も作る。
 # 使い方: python3 -I tools/build_font.py build [--sets latin,jp] [--caps round|flat|flat-miter]
 #         [--only <字のファイル>] [--name <ファイル名の頭>] [--family <ファミリー名>] [--weights Light,Regular,Bold] [--noto <Noto Sans JP の可変フォント>] [--variable]
-#   --family: ファミリー名 (既定は FAMILY)。地域ごとのファミリー (12-09 のあなたの「1: c」「Noto の分け方を踏襲したいです」) で
+#   --family: ファミリー名 (既定は FAMILY)。地域ごとのファミリー (12-09 から。Noto と同じ分け方) で
 #           「smpl JP」「… KR」「… SC」「… TC」「… HK」にする (all.sh)
 #   --sets: 読むデータ (build/<名前>.txt。read_set)。latin は英字 (送り幅を太さに合わせて広げる)、latinshared は英字の記号の組 (英字と同じ。
 #           12-10 から。文字ごとのファミリーにだけ入れる)、alphabets は字数の少ないアルファベット (英字と同じ。12-10 から)、alpha-<文字>・
 #           alpha-<文字>-forms は文字ごとのファミリーの文字 (タイ・ラオ・ベンガル・デーヴァナーガリー・グジャラート・グルムキー・タミル・テルグ・カンナダ・マラヤーラム・オリヤー・シンハラ・ミャンマー・クメール・アラビアなど。英字と同じ。12-10 から。alpha-bengali…・alpha-devanagari…・alpha-gurmukhi… は、横線の端を
 #           延ばして隣の字とつなぐ。HEADLINE_SETS)、hangul はハングル (送り幅 920 をどの太さでも
-#           変えない。12-09 のあなたの「1: a」)、ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントから (全角・半角の幅の字は
+#           変えない。12-09 から)、ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントから (全角・半角の幅の字は
 #           送り幅を変えない)。同じ字は、前に書いたものが勝つ。ファミリーごとの組は all.sh。CJK の組がなければ、著作権の欄に Adobe の表示を入れない
 #   --metrics: 行の高さを、渡したフォント (コンマで) の値から決める (12-10 から。文字ごとのファミリーで、Noto Sans Thin とその文字の Thin を渡す)。
 #           hhea と sTypo の上は大きいほう・下は深いほう、usWin も大きいほう。渡さなければ CJK の値 (ASCENT・TYPO_ASCENT など)
-#   --caps: 線端。flat-miter = 平ら・角は尖らせる (既定。12-08 のあなたの「1: c」)。flat = 平ら・角は丸。round = 丸 (角も丸)。
+#   --caps: 線端。flat-miter = 平ら・角は尖らせる (既定。12-08 から)。flat = 平ら・角は丸。round = 丸 (角も丸)。
 #           平らにするのは、ほかの線とつながらない端だけで、ほかの線と端が重なる所 (中心線が交わりで分かれた所) は、flat では円で、
 #           flat-miter では外側の角を尖らせて埋める (junction_templates)
 #   --noto-latin: 同じく、英字の組の塗りの記号 (noto-latin-glyphs.txt) を、Noto Sans の可変フォントから (12-09 から。ウェイトは「l」と「-」で測る)
 #   --noto: 中心線では表せない塗りの字 (tools/noto-glyphs-jp.txt) を、Noto Sans JP の可変フォントから、線の太さに合う
 #           ウェイトの字形のまま入れる (filled.py が一覧を書く)。--noto-list で一覧のファイルを変えられる (ほかのファミリーは
 #           Noto Sans <地域> の可変フォントと noto-glyphs-<地域>.txt)
-#   --variable: 可変フォント <名前>[wght].ttf も作る (flat-miter だけ。12-08 のあなたの「どちらもおすすめの方向で」)。軸は wght 300〜700 で、
+#   --variable: 可変フォント <名前>[wght].ttf も作る (flat-miter だけ。12-08 から)。軸は wght 300〜700 で、
 #           Light (300)・Regular (400、既定)・Bold (700) の 3 つを型にする。型は <出力>/masters/ に書く
 #   --latin-layout: 英字の元のフォント (fonts/NotoSans-Thin.ttf) の GPOS の kern・mark・mkmk と GSUB の ccmp を、英字の組の字の分だけ
-#           引き継ぐ (kern は 12-09 のあなたの「a」、mark・mkmk・ccmp は 12-09 の b)。GDEF も一緒に。英字は太らせた分の送り幅を左右に同じだけ
+#           引き継ぐ (12-09 から)。GDEF も一緒に。英字は太らせた分の送り幅を左右に同じだけ
 #           足して字を右にずらすので、kern の値はそのまま、mark・mkmk のアンカーはその字のずらし分だけ右へ動かす (shift_anchors)。
 #           可変フォントでは、GPOS・GDEF を型ごとに (ずらし分の違うアンカーで) 入れ、varLib が太さで動くアンカーにする。
 #           ccmp は縦書きの vert・vrt2 と 1 つの GSUB にまとめる (merge_layout)。合字のカーソル位置 (GDEF の LigCaretList) も、字のずらし分
 #           だけ動かす (12-10 から。それまで動かしていなかった)
-#   --alphabets: 字数の少ないアルファベットの元のフォント (fonts/NotoSansHebrew-Thin.ttf,… をコンマで。alphabets.py。12-10 のあなたの
-#           「どちらもおすすめの形で進めてください」。文字ごとのファミリーでは、その文字の元のフォント 1 つ)。--sets の alphabets・alpha-<文字>・
+#   --alphabets: 字数の少ないアルファベットの元のフォント (fonts/NotoSansHebrew-Thin.ttf,… をコンマで。alphabets.py。12-10 から。
+#           文字ごとのファミリーでは、その文字の元のフォント 1 つ)。--sets の alphabets・alpha-<文字>・
 #           alpha-<文字>-forms の字 (前のフォントの字が勝つ) と cmap にない字形 (文字のタグ.元の名前) の
 #           GSUB・GPOS・GDEF を、feature を絞らずに全部引き継ぎ、--latin-layout のものと 1 つにまとめる (merge_layout・merge_gdef。
 #           lookup・記号の組・feature の番号を付け替える)。英字の組と重なる結合文字で、元の字形と位置のずれだけが違うものは、その文字の
 #           記号のアンカーをずれの分だけ動かす。字の並びは元のフォントごとの字形の順で (glyph_order)、それでも順の崩れる Coverage
 #           (元によって結合文字の順が違う) は、組み立ての最後に並べ直す (sort_coverages)。著作権の欄に、元のフォントの表示を足す
-#   --vertical: 縦書き (12-09 のあなたの「a」)。ファミリーの元のフォント (fonts/NotoSans<地域>-Thin.otf) から、縦の送りと原点 (vmtx・VORG) で
+#   --vertical: 縦書き (12-09 から)。ファミリーの元のフォント (fonts/NotoSans<地域>-Thin.otf) から、縦の送りと原点 (vmtx・VORG) で
 #           vhea・vmtx を、vert・vrt2 (縦組みで縦の字形に置き換える) で GSUB を、BASE (字面の枠と欧文のベースラインの位置) をそのまま作る。
 #           cmap にない縦の字形は、--sets の <地域>vert (glyphs.sh が字形の番号で書き出す。名前は uni3041.vert など) から
 #   --base-table: BASE を取る元のフォント (既定は --vertical のフォント。ファミリーごとに元のフォントが違うので、all.sh では使わない)
@@ -74,7 +74,7 @@ import vertical  # noqa: E402
 DATA_UNITS = 200  # 中心線のデータの目盛り (1 em)
 UPM = 1000
 SCALE = UPM // DATA_UNITS
-FAMILY = "smpl"  # 名前 (12-11 のあなたの「1: c、「smpl」」。Noto・Source・Google を名前に使わない)
+FAMILY = "smpl"  # 名前 (12-11 から。Noto・Source・Google を名前に使わない)
 # バージョン (12-11 から 1.000。名前の欄と head の fontRevision を同じ数から書く。前は名前の欄だけ「0.500; prototype」で、head の 1.0 と食い違っていた)
 FONT_REVISION = 1.0
 VERSION = f"Version {FONT_REVISION:.3f}"
@@ -98,7 +98,7 @@ THIN_STEM = 26  # 元の Noto Sans Thin の縦線の太さ ('l' の幅)。英字
 # Adobe の表示を足し、最後に作った人の表示 (OWN_COPYRIGHT) を足す (読むのは親のプロセスだけ)
 COPYRIGHTS = ["Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)."]
 ADOBE_COPYRIGHT = "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'."
-# 作った人の表示 (12-11 から。あなたの「2: a」= geckour。予約フォント名は足さない = 「3: a」。公開する場所が決まったら URL を足す)
+# 作った人の表示 (12-11 から。予約フォント名は足さない)
 OWN_COPYRIGHT = "Copyright 2026 geckour."
 LICENSE = "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org"
 LICENSE_URL = "https://openfontlicense.org"
@@ -108,14 +108,12 @@ NOTDEF = [(True, [(100, 0), (500, 0), (500, 700), (100, 700)])]
 
 
 PROPORTIONAL_SETS = ("latin", "alphabets", "alpha-")  # 英字と同じ送り幅の決まりの組 (名前の頭)
-# 横線で隣の字とつながる文字 (ベンガル文字・デーヴァナーガリー・グルムキー文字。12-10 から。ベンガルはあなたの「a で進めてください」= 試作 B の形。延ばす決まりと、
-# それをデーヴァナーガリーとグルムキーにも当てたのは私の判断で、その試作をあなたの「a で進めてください」で組み込んだ): 送り幅は英字と同じく広げ、横線の端のうち字の左右の端に
+# 横線で隣の字とつながる文字 (ベンガル文字・デーヴァナーガリー・グルムキー文字。12-10 から): 送り幅は英字と同じく広げ、横線の端のうち字の左右の端に
 # 届くもの (元のフォントで隣の字と重なるもの) を、どの太さでも送り幅の外へ元と同じだけ出るまで延ばして、隣の字の横線とつなぐ。
 # 組の名前の頭 → (横線の中心線の高さの範囲 (フォントの単位), (左のはみ出し, 右のはみ出し)) (どちらも元の Thin の横線から):
 # ベンガル (横線 586〜607・左右に 10 はみ出す)・デーヴァナーガリー (横線 596〜622・左は字の端ちょうど・右に 15 はみ出す)
 # 3 つ目は横線の高さ (中心線の多くが乗る高さ)、4 つ目はそろえ方 (all = 帯の中のほぼ水平な線分の点を全部・ends = 延ばす端から続くほぼ水平な線だけ)。
-# 端はその高さで水平に延ばす (12-11 から。あなたの「繋がる横線が存在するフォントファミリーで、横線の高さが微妙にガタついているのが気になっています」に、
-# 私の案 = 試作 B をあなたの「どちらもおすすめの形で進めてください」で組み込んだ。それまでは端の線分の傾きのまま延ばし、横線の途中の点も 5〜10 単位上下にずれていた)
+# 端はその高さで水平に延ばす (12-11 から。それまでは端の線分の傾きのまま延ばし、横線の途中の点も 5〜10 単位上下にずれて、横線の高さがガタついていた)
 HEADLINES = {"alpha-bengali": ((580, 610), (10, 10), 595, "all"), "alpha-devanagari": ((595, 625), (0, 15), 610, "all"),
              "alpha-gurmukhi": ((595, 625), (7, 7), 610, "all"),  # グルムキー (横線 596〜622・左右に 7 はみ出す)
              "alpha-arabic": ((-10, 25), (0, 14), 5, "ends")}  # アラビア (12-11 から。字と字をつなぐ線 (y −5〜19) の端を延ばす。右に 14 はみ出し、左は端まで。帯に字の下の曲線も入るので、そろえるのは端から続く線だけ)
@@ -124,7 +122,7 @@ HEADLINE_NEAR = 40  # 字の端からこの内側までにある端を延ばす 
 HEADLINE_STUB = 5  # 斜めに終わる端 (া শ ে の頭など。元の曲線が縦線へ下りる形) に足す水平の線の長さ (延ばす前)
 HEADLINE_ENDS = {}  # 字 → [(端の点, 延ばす向き (x は ±1), 基点のずらし)]。read_set が入れる (読むのは親のプロセスだけ。仕事には ends で渡す)
 # 延ばすのは、元の Thin の輪郭が、横線の高さ (帯を上下に HEADLINE_REACH_BAND 広げた所) で、その側の送り幅の端から HEADLINE_REACH の内側までに
-# 届く側の端だけ (12-11 から。私の案 a の試作を、あなたの「a で進めてください」で組み込んだ。それまでは字の端から HEADLINE_NEAR の内側の端を
+# 届く側の端だけ (12-11 から。それまでは字の端から HEADLINE_NEAR の内側の端を
 # 全部延ばしていて、元で 11〜25 内側で止まる ꠷ ꠹ ۦ ࢬ ٨.lf にも、元にない延長が付いていた)
 HEADLINE_REACH = 5
 HEADLINE_REACH_BAND = 20
@@ -321,7 +319,7 @@ def read(path: Path, latin: bool, fixed: bool = False):
             polylines.append((closed, points))
         # 英字と、日本語のフォントの字のうち全角 (1 em) でも半角 (0.5 em) でもない幅の字 (プロポーショナルの欧文など) は、送り幅を広げる。
         # 幅 0 の字 (結合文字) は広げない (12-09 まで広げていて、前の字との間が空いた)。ハングルの組 (fixed) は、幅 920 でも広げない
-        # (韓国語の字は太さで送り幅を変えないのが普通で、かな・漢字も広げていない。12-09 のあなたの「1: a」)
+        # (韓国語の字は太さで送り幅を変えないのが普通で、かな・漢字も広げていない。12-09 から)
         glyphs[code if "." in code else int(code, 16)] = (advance, polylines,
                                                           advance > 0 and not fixed and (latin or advance not in (UPM, UPM // 2)))
     return glyphs
@@ -1064,7 +1062,7 @@ def attach_vertical(font, layout):
 
 
 def set_metrics(fonts):
-    """行の高さを、fonts (Noto Sans Thin とその文字の Thin) の値から決める (文字ごとのファミリー。12-10 から。私の判断): hhea と sTypo は
+    """行の高さを、fonts (Noto Sans Thin とその文字の Thin) の値から決める (文字ごとのファミリー。12-10 から): hhea と sTypo は
     上が大きいほう・下が深いほう、usWin も大きいほう。行の間 (lineGap) は 0。読むのは親のプロセスだけ"""
     global ASCENT, DESCENT, WIN_ASCENT, WIN_DESCENT, TYPO_ASCENT, TYPO_DESCENT
     ASCENT, DESCENT = max(f["hhea"].ascent for f in fonts), min(f["hhea"].descent for f in fonts)

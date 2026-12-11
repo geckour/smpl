@@ -5,7 +5,7 @@
 # 許容 6% で (字ごとの許容は tools/tolerances.tsv)。
 # 出力は build/。比べる見本のために、英字の組とかなを許容 3%・2% でも書き出す
 # 使い方: リポジトリのどこからでも bash tools/glyphs.sh [ファミリー …] (Python は PYTHON で変えられる。既定は python3)。
-#   ファミリーを選ぶと (12-11 から。あなたの「a」= 新しい文字を足すたびに全部を書き出さない。全部は 15 分ほどで、9 割ほどが CJK)、そのファミリー
+#   ファミリーを選ぶと (12-11 から。新しい文字を足すたびに全部を書き出さないため。全部は 15 分ほどで、9 割ほどが CJK)、そのファミリー
 #   だけの組を書き出す: 文字ごとのファミリー (Thai など) はその文字の字と字形、地域ごとのファミリー (JP など) はその地域の字と縦の字形 (KR は
 #   ハングルも)。ほかのファミリーと共有する組 (英字の組・英字の記号の組・字数の少ないアルファベット) と比べる見本の組は、全部を書き出すときだけ
 #   書く。中心線の道具 (Skeleton.kt・FontGlyphs.kt) や、ほかのファミリーの字の許容 (tolerances.tsv) を変えたときは、選ばずに全部を書き出す
@@ -44,31 +44,31 @@ alphabet() {
 # 文字ごとのファミリーの字と字形 (build_font.py は alpha-<文字>・alpha-<文字>-forms の組で読む)
 script_family() {
   case $1 in
-    # グジャラート文字 (12-10 のあなたの「a で進めてください」= 試作 B): 塗りの玉 (tools/tolerances.tsv の hollow) だけをくり抜き (--hollow-open=15。
+    # グジャラート文字 (12-10 から): 塗りの玉 (tools/tolerances.tsv の hollow) だけをくり抜き (--hollow-open=15。
     # ヌクタの点は残す)、くり抜いてできた小さな輪だけを 1% で引き直す (--rings=1 --rings-hollowed。6% では輪がつぶれて線になる)
     Gujarati) alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
-    # グルムキー文字 (12-10 のあなたの「a で進めてください」= 試作 B): 涙形の玉を、グジャラートと同じ引数でくり抜く (細い玉は輪にならず、玉のある 16 字形のうち 8 が輪になる)
+    # グルムキー文字 (12-10 から): 涙形の玉を、グジャラートと同じ引数でくり抜く (細い玉は輪にならず、玉のある 16 字形のうち 8 が輪になる)
     Gurmukhi) alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
-    # オリヤー文字 (12-11 のあなたの「a で進めてください」= 試作 B): 線の端の塗りの玉を、グジャラートと同じ引数でくり抜く (玉のある 65 字形のうち 60 が変わる)
+    # オリヤー文字 (12-11 から): 線の端の塗りの玉を、グジャラートと同じ引数でくり抜く (玉のある 65 字形のうち 60 が変わる)
     Oriya) alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
-    # ミャンマー文字 (12-11 のあなたの「a で進めてください」= 試作 B): 点の付いた形 (子音 + U+FE00) の塗りの点を、グジャラートと同じ引数でくり抜く。
+    # ミャンマー文字 (12-11 から): 点の付いた形 (子音 + U+FE00) の塗りの点を、グジャラートと同じ引数でくり抜く。
     # 元の字に ◌ があり、tools/tolerances.tsv に書くとほかのファミリーの ◌ にも当たるので、行は tools/tolerances-myanmar.tsv に分けて、ここでだけつなぐ
     Myanmar) cat $F/tolerances.tsv $F/tolerances-myanmar.tsv > $O/tolerances-myanmar.tsv
              TOL=$O/tolerances-myanmar.tsv alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
-    # クメール文字 (12-11 のあなたの「b で進めてください」= 試作 B): ង と太陰暦の記号 2 つの小さな塗りの点を、グジャラートと同じ引数でくり抜く (5 字形が変わる)
+    # クメール文字 (12-11 から): ង と太陰暦の記号 2 つの小さな塗りの点を、グジャラートと同じ引数でくり抜く (5 字形が変わる)
     Khmer) alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
-    # デーヴァナーガリー (12-11 のあなたの「2: a」= 見直しの試作 B): 線の端や付け根の塗りの玉を、グジャラートと同じ引数でくり抜く (म が प と同じ形にならないように)。
+    # デーヴァナーガリー (12-11 から): 線の端や付け根の塗りの玉を、グジャラートと同じ引数でくり抜く (म が प と同じ形にならないように)。
     # 元の字の ꠳ ꠴ ꠵ はほかのファミリーにもある字なので、行は tools/tolerances-devanagari.tsv に分けて、ここでだけつなぐ (ミャンマーと同じ)
     Devanagari) cat $F/tolerances.tsv $F/tolerances-devanagari.tsv > $O/tolerances-devanagari.tsv
                 TOL=$O/tolerances-devanagari.tsv alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
-    # ベンガル文字 (12-11 のあなたの「a で進めて」= ベンガルの玉の試作 B): 線の端や付け根の塗りの玉を、グジャラートと同じ引数でくり抜く。
+    # ベンガル文字 (12-11 から): 線の端や付け根の塗りの玉を、グジャラートと同じ引数でくり抜く。
     # 元の字に ◌ (ক্ষ などの結合の形が ◌ から届く) があり、ほかのファミリーにもある字なので、行は tools/tolerances-bengali.tsv に分けて、ここでだけつなぐ
     Bengali) cat $F/tolerances.tsv $F/tolerances-bengali.tsv > $O/tolerances-bengali.tsv
              TOL=$O/tolerances-bengali.tsv alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
     *) alphabet $1 ;;
   esac
 }
-# 地域ごとのファミリー (12-09 のあなたの「1: c」「Noto の分け方を踏襲したいです」): <地域>.txt = Noto Sans <地域> Thin の字 (KR はハングルを除く)・
+# 地域ごとのファミリー (12-09 から。Noto と同じ分け方): <地域>.txt = Noto Sans <地域> Thin の字 (KR はハングルを除く)・
 # <地域>vert.txt = 縦書きの、cmap にない縦の字形 (縦組み用のかな・右上に寄せた小書きのかな・回した ー 〜 など。charsets.py が
 # <地域>vert-glyphs.txt に書く) を字形の番号で (--glyphs)。許容は元の字のもの
 region() {
@@ -77,7 +77,7 @@ region() {
   run $N/NotoSans$1-Thin.otf $O/${r}vert-glyphs.txt 6 $O/${r}vert.txt $F/tolerances.tsv --rethin --glyphs
   if [ $1 = KR ]; then
     # KR のファミリーのハングル (12-09)。--rings=3: 単純化で面積が 7 割より小さくなった輪 (閉じた線) だけを 3% で引き直す (ㅗ ㅜ に挟まれた小さく平たい ㅇ が
-    # 三角形やひし形になるため。12-09 のあなたの「2: a」と閾値の A。5 角形の丸と、線が 2 か所で付く丸 (요 여 など。輪にならない) は 6% のまま)
+    # 三角形やひし形になるため。12-09 から。5 角形の丸と、線が 2 か所で付く丸 (요 여 など。輪にならない) は 6% のまま)
     run $N/NotoSansKR-Thin.otf $O/hangul-chars.txt 6 $O/hangul.txt $F/tolerances.tsv --rethin --rings=3
   fi
 }
@@ -88,13 +88,13 @@ if [ $# -gt 0 ]; then
   done
   exit 0
 fi
-# 英字の組だけ、ほかの線とつながらない小さい線 (チルダ・ブレーヴェなどの記号) を 3% に (12-09 のあなたの「1: a」。CJK の ゜ の丸などは変えない)。
-# --rethin: 細線化で線が消えた・端が削れた字を、1 画素太らせて細線化し直す (12-09。英字の ⸌ ⸜ など。CJK の組も、あなたの「a」で
+# 英字の組だけ、ほかの線とつながらない小さい線 (チルダ・ブレーヴェなどの記号) を 3% に (12-09 から。CJK の ゜ の丸などは変えない)。
+# --rethin: 細線化で線が消えた・端が削れた字を、1 画素太らせて細線化し直す (12-09。英字の ⸌ ⸜ など。CJK の組にも、
 # × ※ 矢印などのために当てる)
 run $N/NotoSans-Thin.ttf $O/latin-chars.txt 6 $O/latin.txt $F/tolerances.tsv 3 --rethin
 # 英字の記号の組 (12-10 から。文字ごとのファミリーにだけ入れる。英字の組と同じ設定)
 run $N/NotoSans-Thin.ttf $O/latinshared-chars.txt 6 $O/latinshared.txt $F/tolerances.tsv 3 --rethin
-# 字数の少ないアルファベット (12-10 のあなたの「どちらもおすすめの形で進めてください」。5 つのファミリーに共通の組 alphabets.txt)
+# 字数の少ないアルファベット (12-10 から。5 つのファミリーに共通の組 alphabets.txt)
 for A in Hebrew Armenian Georgian Cherokee Ethiopic; do
   alphabet $A
 done

@@ -6,13 +6,12 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 F=tools; N=fonts; B=build; P="${PYTHON:-python3} -I"
-# 文字ごとのファミリー (12-10 から。あなたの「1: a」「2: a」= 日本語より選べるフォントが少ない文字を、文字ごとに別のファミリー (英字 + その文字) で足す、
-# と「c で進めてください」= タイ・ラオは輪のない形と輪のある形を別のファミリーに。ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字は 12-10、テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字・シンハラ文字・ミャンマー文字は 12-11 のあなたの「a で進めてください」、クメール文字は「b で進めてください」、アラビア文字は「a で進めてください」。
-# tools/alphabets.py の FAMILIES と同じ)
+# 文字ごとのファミリー (12-10 から。選べるフォントが少ない文字を、文字ごとに別のファミリー (英字 + その文字) で足す。タイ・ラオは輪のない形と
+# 輪のある形を別のファミリーに。tools/alphabets.py の FAMILIES と同じ)
 SCRIPT_FAMILIES="Thai ThaiLooped Lao LaoLooped Bengali Devanagari Gujarati Gurmukhi Tamil Telugu Kannada Malayalam Oriya Sinhala Myanmar Khmer Arabic"
 is_script() { [[ " $SCRIPT_FAMILIES " == *" $1 "* ]]; }
-# ファミリーの組 (12-09 から Noto と同じ分け方。あなたの「1: c」「Noto の分け方を踏襲したいです」)。同じ字は前の組が勝つ。
-# alphabets = 字数の少ないアルファベット (12-10 から。5 つのファミリーに共通。あなたの「どちらもおすすめの形で進めてください」)。
+# ファミリーの組 (12-09 から Noto と同じ分け方)。同じ字は前の組が勝つ。
+# alphabets = 字数の少ないアルファベット (12-10 から。5 つのファミリーに共通)。
 # 文字ごとのファミリーは、英字の組・英字の記号の組 (latinshared。CJK のファミリーでは日本語などの側の字形を使う記号)・その文字
 sets_of() {
   if is_script $1; then
