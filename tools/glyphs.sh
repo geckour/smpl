@@ -57,6 +57,10 @@ script_family() {
              TOL=$O/tolerances-myanmar.tsv alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
     # クメール文字 (12-11 のあなたの「b で進めてください」= 試作 B): ង と太陰暦の記号 2 つの小さな塗りの点を、グジャラートと同じ引数でくり抜く (5 字形が変わる)
     Khmer) alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
+    # デーヴァナーガリー (12-11 のあなたの「2: a」= 見直しの試作 B): 線の端や付け根の塗りの玉を、グジャラートと同じ引数でくり抜く (म が प と同じ形にならないように)。
+    # 元の字の ꠳ ꠴ ꠵ はほかのファミリーにもある字なので、行は tools/tolerances-devanagari.tsv に分けて、ここでだけつなぐ (ミャンマーと同じ)
+    Devanagari) cat $F/tolerances.tsv $F/tolerances-devanagari.tsv > $O/tolerances-devanagari.tsv
+                TOL=$O/tolerances-devanagari.tsv alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
     *) alphabet $1 ;;
   esac
 }

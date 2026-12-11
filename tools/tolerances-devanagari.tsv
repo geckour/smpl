@@ -1,0 +1,50 @@
+# デーヴァナーガリーだけの字ごとの許容 (12-11 から。tools/glyphs.sh がデーヴァナーガリーを書き出すときだけ tools/tolerances.tsv につなぐ)
+# 線の端や付け根の塗りの玉 (直径 75〜100 単位ほど) を、グジャラートと同じくくり抜いて小さな輪にする (あなたの「2: a」= 見直しの試作 B。
+# そのまま線にすると玉が消え、म が प と同じ形になる)。線につながった玉のある 161 字形 (置き換えで届く字形を含む) の元の字 46。
+# 離れた点 (ヌクタ・ヴィサルガなど) だけの字は入れない。꠳ ꠴ ꠵ はグジャラート・グルムキー・カンナダにもある字なので、tools/tolerances.tsv には書かない
+इ	6	hollow
+ई	6	hollow
+ऋ	6	hollow
+क	6	hollow
+ख	6	hollow
+ग	6	hollow
+ङ	6	hollow
+च	6	hollow
+ज	6	hollow
+झ	6	hollow
+ढ	6	hollow
+त	6	hollow
+द	6	hollow
+न	6	hollow
+ऩ	6	hollow
+प	6	hollow
+भ	6	hollow
+म	6	hollow
+र	6	hollow
+ऱ	6	hollow
+श	6	hollow
+स	6	hollow
+ह	6	hollow
+़	6	hollow
+ॄ	6	hollow
+ख़	6	hollow
+ग़	6	hollow
+ॠ	6	hollow
+२	6	hollow
+३	6	hollow
+५	6	hollow
+६	6	hollow
+७	6	hollow
+ॸ	6	hollow
+ॺ	6	hollow
+ॻ	6	hollow
+ᳮ	6	hollow
+꠳	6	hollow
+꠴	6	hollow
+꠵	6	hollow
+ꣵ	6	hollow
+ꣶ	6	hollow
+ꣽ	6	hollow
+𑬂	6	hollow
+𑬃	6	hollow
+𑬆	6	hollow
