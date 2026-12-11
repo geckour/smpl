@@ -67,6 +67,8 @@ The fonts are on the [Releases](../../releases) page, one zip per family:
 
 Install either the variable font or the static fonts, not both, as they share the family name.
 
+On Windows, apps that draw text with GDI offer only Regular from the variable font of smpl SC, as GDI does not list the weights of a variable font with as many glyphs as it has (34,689). DirectWrite, GDI+, WPF and browsers show all four weights. To use Thin, Light or Bold of smpl SC in GDI apps, install the static fonts.
+
 ## How the shapes are made
 
 ### Simplifying
