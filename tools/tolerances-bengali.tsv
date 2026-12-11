@@ -1,0 +1,55 @@
+# ベンガル文字だけの字ごとの許容 (12-11 から。tools/glyphs.sh がベンガルを書き出すときだけ tools/tolerances.tsv につなぐ)
+# 線の端や付け根の塗りの玉を、グジャラート・デーヴァナーガリーと同じくくり抜いて小さな輪にする (あなたの「a で進めて」= ベンガルの玉の試作 B。
+# そのまま線にすると玉が消える。同じ形になる字はないが、元の形に近づき、ほかのファミリーとそろう)。線につながった玉のある 146 字形
+# (置き換えで届く字形を含む) の元の字 50。離れた点 (ヌクタ・◌ の点など) だけの字は入れない。ক্ষ などの結合の形は ◌ から届くので ◌ を含み、
+# ◌ はほかのファミリーにもある字なので、tools/tolerances.tsv には書かない
+ঀ	6	hollow
+অ	6	hollow
+আ	6	hollow
+ই	6	hollow
+ঈ	6	hollow
+ঋ	6	hollow
+ঌ	6	hollow
+এ	6	hollow
+ঐ	6	hollow
+ও	6	hollow
+ঔ	6	hollow
+ক	6	hollow
+গ	6	hollow
+ঙ	6	hollow
+চ	6	hollow
+জ	6	hollow
+ঞ	6	hollow
+ট	6	hollow
+ঢ	6	hollow
+ণ	6	hollow
+ত	6	hollow
+থ	6	hollow
+দ	6	hollow
+ধ	6	hollow
+ন	6	hollow
+ফ	6	hollow
+ব	6	hollow
+ভ	6	hollow
+ম	6	hollow
+ল	6	hollow
+শ	6	hollow
+ষ	6	hollow
+স	6	hollow
+হ	6	hollow
+ঽ	6	hollow
+ু	6	hollow
+ে	6	hollow
+ৈ	6	hollow
+ো	6	hollow
+ৌ	6	hollow
+ঢ়	6	hollow
+ৠ	6	hollow
+ৡ	6	hollow
+১	6	hollow
+৩	6	hollow
+৯	6	hollow
+৳	6	hollow
+৵	6	hollow
+৶	6	hollow
+◌	6	hollow

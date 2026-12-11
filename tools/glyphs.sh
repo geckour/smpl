@@ -61,6 +61,10 @@ script_family() {
     # 元の字の ꠳ ꠴ ꠵ はほかのファミリーにもある字なので、行は tools/tolerances-devanagari.tsv に分けて、ここでだけつなぐ (ミャンマーと同じ)
     Devanagari) cat $F/tolerances.tsv $F/tolerances-devanagari.tsv > $O/tolerances-devanagari.tsv
                 TOL=$O/tolerances-devanagari.tsv alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
+    # ベンガル文字 (12-11 のあなたの「a で進めて」= ベンガルの玉の試作 B): 線の端や付け根の塗りの玉を、グジャラートと同じ引数でくり抜く。
+    # 元の字に ◌ (ক্ষ などの結合の形が ◌ から届く) があり、ほかのファミリーにもある字なので、行は tools/tolerances-bengali.tsv に分けて、ここでだけつなぐ
+    Bengali) cat $F/tolerances.tsv $F/tolerances-bengali.tsv > $O/tolerances-bengali.tsv
+             TOL=$O/tolerances-bengali.tsv alphabet $1 --hollow-open=15 --rings=1 --rings-hollowed ;;
     *) alphabet $1 ;;
   esac
 }
