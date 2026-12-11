@@ -1,0 +1,25 @@
+# Windows での見え方の確認 (12-11 から)。main には入れず、確認用のブランチ windows-check に push したときに走る。
+# 固定の 4 つの太さを入れる仕事 (static) と、可変フォントを入れる仕事 (variable) を並べて走らせ、結果の一覧と絵を成果物 (artifact) に置く
+name: windows-check
+on:
+  push:
+    branches: [windows-check]
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [static, variable]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the fonts, list them and draw
+        shell: powershell
+        run: .\checks\windows\run.ps1 -Kind ${{ matrix.kind }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-${{ matrix.kind }}
+          path: out/${{ matrix.kind }}/
