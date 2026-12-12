@@ -7,7 +7,7 @@ on:
     branches: [windows-check]
   workflow_dispatch:
 env:
-  EXTRA_RELEASE: names-check-1
+  EXTRA_RELEASE: fsp-check-1
 jobs:
   check:
     runs-on: windows-latest

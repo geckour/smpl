@@ -1,10 +1,12 @@
 ﻿# Windows での見え方の確認 (12-11 から。.github/workflows/windows-check.yml が windows-latest の Windows PowerShell 5.1 で走らせる)
 # 1. リリースの ZIP を落として展開する (22 のファミリー)。extra\static\ があれば、その固定のフォントで上書きする
 #    (12-12 から。リリース前のフォントを確かめるため。名前の欄を直した Thin・Light など)
+#    variable のときは、extra\variable\ があれば、その可変フォントで上書きする (12-12 から)
 # 2. Kind = static なら固定の 4 つの太さ、variable なら可変フォントを C:\Windows\Fonts に入れる (同じファミリー名なので、両方は入れない)。
-#    variable のときは、extra\probes\ のフォント (SC の可変フォントの件の原因を分ける確認用のフォント。12-12 から) も入れる
+#    extra\probes\ のフォント (確認用に名前を変えたフォント。12-12 から) も入れる
 # 3. GDI が数えるファミリーとスタイル (Word などの古いアプリのフォントの一覧のもと) と、WPF が数えるファミリーと太さを書く → fonts-gdi.txt・fonts-wpf.txt
-# 4. GDI と GDI+ と WPF で、見本の文 (texts.json) を描く → gdi.png (12-12 から)・gdiplus.png・wpf.png
+# 4. GDI と GDI+ と WPF で、見本の文 (texts.json) を描く → gdi.png (12-12 から)・gdiplus.png・wpf.png。
+#    static で extra\compare.json があれば、そこに書いた行 (フォント名・太さ・大きさ・描き方・文) を GDI で並べて描く → gdi-compare.png (12-12 から)
 # 5. static で -Browsers を付けたときだけ、ウェブフォント (WOFF2) で見本のページを作り、Chrome・Edge・Firefox で開いた絵を撮る → chrome.png・edge.png・firefox.png
 # このファイルは BOM 付きの UTF-8 で保存する (Windows PowerShell 5.1 は BOM のない UTF-8 を読み違える)
 param([string]$Kind = 'static', [string]$Version = '1.100', [switch]$Browsers)
@@ -43,8 +45,16 @@ if (Test-Path -LiteralPath (Join-Path $extra 'static')) {
         else { Log "no $target" }
     }
 }
+if ($Kind -ne 'static' -and (Test-Path -LiteralPath (Join-Path $extra 'variable'))) {
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $extra 'variable') -Filter '*.ttf') {
+        $stem = $file.BaseName -replace '\[.*$', ''
+        $target = Join-Path $dl "$stem\$($file.Name)"
+        if (Test-Path -LiteralPath $target) { [IO.File]::Copy($file.FullName, $target, $true); $replaced += $file.Name }
+        else { Log "no $target" }
+    }
+}
 $replaced | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $out 'replaced.txt')
-Log "replaced $($replaced.Count) static fonts from extra\static"
+Log "replaced $($replaced.Count) fonts from extra"
 
 # GDI: フォントを入れる・入れたことを知らせる・ファミリーとスタイルを数える
 Add-Type -TypeDefinition @'
@@ -87,7 +97,11 @@ public static class GdiFonts {
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern int GetTextFaceW(IntPtr hdc, int count, System.Text.StringBuilder face);
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern bool GetTextMetricsW(IntPtr hdc, out TEXTMETRIC tm);
     public static string Draw(IntPtr hdc, string face, int weight, int px, int x, int y, string text) {
-        IntPtr font = CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, face);  // DEFAULT_CHARSET・CLEARTYPE_QUALITY
+        return Draw(hdc, face, weight, px, x, y, text, 5);
+    }
+    // quality: 3 = NONANTIALIASED (白黒)・4 = ANTIALIASED (グレースケール)・5 = CLEARTYPE
+    public static string Draw(IntPtr hdc, string face, int weight, int px, int x, int y, string text, int quality) {
+        IntPtr font = CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, (uint)quality, 0, face);  // DEFAULT_CHARSET
         IntPtr old = SelectObject(hdc, font);
         SetBkMode(hdc, 1);
         TextOutW(hdc, x, y, text, text.Length);
@@ -142,7 +156,7 @@ foreach ($f in $families) {
         $installed += "$($file.Name) -> AddFontResourceEx $added"
     }
 }
-if ($Kind -ne 'static' -and (Test-Path -LiteralPath (Join-Path $extra 'probes'))) {
+if (Test-Path -LiteralPath (Join-Path $extra 'probes')) {
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $extra 'probes') -Filter '*.ttf') {
         $target = Join-Path $fontsDir $file.Name
         [IO.File]::Copy($file.FullName, $target, $true)
@@ -202,6 +216,37 @@ $bitmap.Save((Join-Path $out 'gdi.png'), [System.Drawing.Imaging.ImageFormat]::P
 $graphics.Dispose(); $bitmap.Dispose()
 $glabels | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $out 'gdi.txt')
 Log 'drew gdi.png'
+
+# GDI で、前と今のフォントなどを並べて描く (12-12 から。gasp・prep と、usWinAscent・usWinDescent の直しを確かめるため) → gdi-compare.png・gdi-compare.txt
+$compareFile = Join-Path $extra 'compare.json'
+if ($Kind -eq 'static' -and (Test-Path -LiteralPath $compareFile)) {
+    $qualities = @{ 3 = 'mono'; 4 = 'gray'; 5 = 'cleartype' }
+    $crows = @()
+    foreach ($g in (Get-Content -Raw -Encoding UTF8 -LiteralPath $compareFile | ConvertFrom-Json)) {
+        foreach ($q in $g.quality) { foreach ($px in $g.px) { foreach ($face in $g.faces) {
+            $crows += @{ face = $face; weight = $g.weight; px = $px; quality = $q; text = $g.text }
+        } } }
+    }
+    $cheight = 20 + ($crows | ForEach-Object { [Math]::Max(22, [int]($_.px * 1.7)) } | Measure-Object -Sum).Sum
+    $bitmap = New-Object System.Drawing.Bitmap($width, $cheight, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $graphics.Clear([System.Drawing.Color]::White)
+    $y = 10
+    $clabels = @()
+    foreach ($row in $crows) {
+        $hdc = $graphics.GetHdc()
+        $selected = [GdiFonts]::Draw($hdc, $row.face, $row.weight, $row.px, 470, $y, $row.text, $row.quality)
+        $graphics.ReleaseHdc($hdc)
+        $label = '{0} / {1} / {2}px / {3} -> {4}' -f $row.face, $row.weight, $row.px, $qualities[[int]$row.quality], $selected
+        $graphics.DrawString($label, $labelFont, [System.Drawing.Brushes]::Gray, 8, $y + 2)
+        $clabels += $label
+        $y += [Math]::Max(22, [int]($row.px * 1.7))
+    }
+    $bitmap.Save((Join-Path $out 'gdi-compare.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+    $graphics.Dispose(); $bitmap.Dispose()
+    $clabels | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $out 'gdi-compare.txt')
+    Log 'drew gdi-compare.png'
+}
 
 $rows = @()
 foreach ($f in $shown) {
