@@ -85,16 +85,19 @@ def main():
             if key not in expected:
                 continue
             _, base_code, mark_code = key
+            if base_code == bf.DOTTED_CIRCLE:  # ◌ のアンカーは、このフォントの ◌ の元の字形の大きさと位置に合わせて動かしてある (build_font.ring_move。12-12 から)
+                continue
             ex, ey = expected[key]
             d = max(abs(dx - (ex + shift(base_code) - shift(mark_code))), abs(dy - ey))
             compared += 1
             worst = max(worst, d)
             if d > LIMIT:
                 bad.append(f"{chr(base_code)}+U+{mark_code:04X}:{d:.0f}")
-        missing = len([k for k in expected if k[1] in cmap and k[2] in cmap and k not in got])
+        missing = len([k for k in expected if k[1] in cmap and k[2] in cmap and k not in got and k[1] != bf.DOTTED_CIRCLE])
+        rings = len([k for k in got if k[1] == bf.DOTTED_CIRCLE])
         failed |= bool(bad)
         print(f"{name}: compared {compared} base-mark pairs with Noto Sans Thin; max difference {worst:.1f}; over {LIMIT}: {len(bad)} "
-              f"{' '.join(bad[:20])}; pairs of Noto Sans Thin missing here: {missing}")
+              f"{' '.join(bad[:20])}; pairs of Noto Sans Thin missing here: {missing}; marks on the dotted circle: {rings}")
     if failed:
         sys.exit(1)
 

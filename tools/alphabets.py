@@ -12,7 +12,8 @@
 # Noto Sans <文字> Thin から、字数の少ないアルファベットと同じ作り (GSUB・GPOS を全部引き継ぐ) で作る。
 #   - 字 (family_chars): 元のフォントの cmap の字のうち、ASCII・制御・書式の字 (ベンガル文字・デーヴァナーガリー・グジャラート文字・グルムキー文字・タミル文字・テルグ文字・カンナダ文字・マラヤーラム文字・オリヤー文字・シンハラ文字・ミャンマー文字・クメール文字・アラビア文字の ZWSP・ZWNJ・ZWJ は入れる。FORMAT_CHARS) と、
 #     英字の組 (latin) と英字の記号の組 (latinshared) にある字を除いたもの。◌ と NBSP は、その文字の記号を見せる土台なので、英字の記号の組に入れず、その文字のフォントのものを使う (OWN_BASES。12-10 から。
-#     輪のない形の ◌ は Noto Sans と同じ字形・輪のある形の ◌ は大きさの違う別の形)
+#     輪のない形の ◌ は Noto Sans と同じ字形・輪のある形の ◌ は大きさの違う別の形)。12-12 から、NBSP の送り幅は英字の組の空白にそろえ
+#     (build_font.match_nbsp)、◌ には英字の元のフォントの記号のアンカーも、大きさと位置を合わせて足す (build_font.main の ring_layout)
 from pathlib import Path
 
 import unicodedata
@@ -43,6 +44,12 @@ def script_tag(font: TTFont) -> str:
                 if record.ScriptTag not in ("DFLT", "latn"):
                     return record.ScriptTag
     raise SystemExit(f"no script in {font.reader.file.name}")
+
+
+def glyph_prefix(font: TTFont) -> str:
+    """cmap にない字形の名前の頭 (「thai.uni0E39.small」の thai)。文字のタグから後ろの空白を除いたもの (12-12 から。ラオ文字のタグは「lao 」で、
+    前は「lao .uni0EB9.narrow」のように字の名前に空白が入っていた。Fontspector の valid_glyphnames が FAIL)"""
+    return script_tag(font).rstrip()
 
 
 def chars(fonts, taken) -> dict:

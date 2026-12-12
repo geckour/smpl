@@ -102,7 +102,10 @@ Windows の GDI で字を描くアプリでは、smpl SC の可変フォント�
 ### そのほか
 
 - 縦書きは、ファミリーごとに元の Noto Sans から引き継ぐ。縦組み用の字形 (右上に寄せた小書きのかな・回した ー 〜 など) も同じ作り方で線にし、vert・vrt2 の置き換え・縦の送りと原点 (vhea・vmtx)・BASE を元のとおりに入れる
-- 文字ごとのファミリーの行の高さは、Noto Sans とその文字のフォントから決める
+- 文字ごとのファミリーの行の高さは、Noto Sans とその文字のフォントから決める。usWinAscent・usWinDescent は、Bold の線が元の Noto の Thin の輪郭より外に出るので、どの太さの字も収まる値まで上げる
+- 点線の丸 (◌) の点は、正方形を 45 度回した菱形の枠線で、枠線の太さはどの太さでも 10。元の Noto の点と同じ中心に置き、菱形の面積を元の点と同じにする。元の Noto の点が太さとともに大きくなるもの (CJK・アラビア・クメール) は、塗りの字と同じく、線の太さに合う太さの点から取る
+- 点線の丸には、◌ を持つ元のフォント (Noto Sans・Noto Sans Hebrew・Armenian・Ethiopic・その文字のフォント) の記号がどれも付く。アンカーは、smpl の ◌ の大きさと位置に合わせて伸ばし、動かす
+- ノーブレークスペースは、空白と同じ幅にする
 - 文字ごとのファミリーには、英字の記号のうち、CJK のファミリーでは日本語などの側の字形を使うもの (“ ” – … × など 97 字) も、Noto Sans から入れる
 - 元のフォントで同じ字形を指す字 (アラビア文字のふつうの字と表示用の独立形など) は、同じ字形を指す
 
@@ -181,9 +184,10 @@ python3 -I tools/filled.py build fonts/NotoSans-Thin.ttf latinshared tools/noto-
 | `NotoSansMyanmar-Thin.ttf` | Noto Sans Myanmar Thin 2.107 | 同じく `fonts/NotoSansMyanmar/unhinted/ttf/` | Myanmar のファミリーの同じもの |
 | `NotoSansKhmer-Thin.ttf` | Noto Sans Khmer Thin 2.004 | 同じく `fonts/NotoSansKhmer/unhinted/ttf/` | Khmer のファミリーの同じもの |
 | `NotoSansArabic-Thin.ttf` | Noto Sans Arabic Thin 2.013 | 同じく `fonts/NotoSansArabic/unhinted/ttf/` | Arabic のファミリーの同じもの |
-| `NotoSansJP-VF.ttf` | Noto Sans JP 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosansjp/NotoSansJP[wght].ttf` | 塗りの字 (JP のファミリー) |
-| `NotoSansKR-VF.ttf`・`NotoSansSC-VF.ttf`・`NotoSansTC-VF.ttf`・`NotoSansHK-VF.ttf` | Noto Sans KR・SC・TC・HK 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosans{kr,sc,tc,hk}/NotoSans{KR,SC,TC,HK}[wght].ttf` | 塗りの字 (KR・SC・TC・HK のファミリー) |
+| `NotoSansJP-VF.ttf` | Noto Sans JP 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosansjp/NotoSansJP[wght].ttf` | 塗りの字と点線の丸 (JP のファミリー) |
+| `NotoSansKR-VF.ttf`・`NotoSansSC-VF.ttf`・`NotoSansTC-VF.ttf`・`NotoSansHK-VF.ttf` | Noto Sans KR・SC・TC・HK 2.004 (可変。wght 100〜900) | `google/fonts` の `ofl/notosans{kr,sc,tc,hk}/NotoSans{KR,SC,TC,HK}[wght].ttf` | 塗りの字と点線の丸 (KR・SC・TC・HK のファミリー) |
 | `NotoSans-VF.ttf` | Noto Sans 2.015 (可変。wght・wdth) | `google/fonts` の `ofl/notosans/NotoSans[wdth,wght].ttf` | 塗りの字 (英字の組) |
+| `NotoSansArabic-VF.ttf`・`NotoSansKhmer-VF.ttf` | Noto Sans Arabic 2.013・Noto Sans Khmer 2.003 (可変。wght・wdth) | `notofonts/notofonts.github.io` の `fonts/NotoSans{Arabic,Khmer}/unhinted/variable-ttf/NotoSans{Arabic,Khmer}[wdth,wght].ttf` | 点線の丸 (アラビア・クメールのファミリー) |
 
 ## ライセンス
 

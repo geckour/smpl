@@ -11,7 +11,8 @@
 #           変えない。12-09 から)、ほか (jp・kr・sc・tc・hk と縦の字形の <地域>vert) は CJK のフォントから (全角・半角の幅の字は
 #           送り幅を変えない)。同じ字は、前に書いたものが勝つ。ファミリーごとの組は all.sh。CJK の組がなければ、著作権の欄に Adobe の表示を入れない
 #   --metrics: 行の高さを、渡したフォント (コンマで) の値から決める (12-10 から。文字ごとのファミリーで、Noto Sans Thin とその文字の Thin を渡す)。
-#           hhea と sTypo の上は大きいほう・下は深いほう、usWin も大きいほう。渡さなければ CJK の値 (ASCENT・TYPO_ASCENT など)
+#           hhea と sTypo の上は大きいほう・下は深いほう、usWin も大きいほう。渡さなければ CJK の値 (ASCENT・TYPO_ASCENT など)。
+#           usWin は、組み立てたあと、固定の 4 つの太さの字の上下の端が収まる値まで上げる (12-12 から。fit_win_metrics)
 #   --caps: 線端。flat-miter = 平ら・角は尖らせる (既定。12-08 から)。flat = 平ら・角は丸。round = 丸 (角も丸)。
 #           平らにするのは、ほかの線とつながらない端だけで、ほかの線と端が重なる所 (中心線が交わりで分かれた所) は、flat では円で、
 #           flat-miter では外側の角を尖らせて埋める (junction_templates)
@@ -43,6 +44,11 @@
 # 太さの違う型どうしで点の数と並びがそろい、間の太さも型の間を補間してぴったり求まる (可変フォントの型にそのまま使える)。
 # 輪郭は、線 1 本ごと (曲がり角の内側が折り返す所では分ける)・分けた所の外側の角・端が重なる所の角の埋め、の重なり合う集まりで、
 # 固定の太さのフォントでは Clipper で重なりを除き、可変フォントでは重なりを残す (OVERLAP_SIMPLE の印を付ける)
+#
+# どのフォントにも (12-12 から。Fontspector の検査から): 名前は Windows の欄だけ (Mac の欄は書かない)・ヒンティングのないフォント向けの gasp と
+# prep (add_gasp)・U+00A0 は空白と同じ送り幅 (match_nbsp)・◌ にはどの元のフォントの記号も付ける (main の ring_layout)・◌ の点は中心線から
+# 作らず、元の Noto の点の位置に正方形の菱形の枠線を置く (ring_values。元のフォントの隣に可変フォントがあれば、線の太さに合う太さの点の大きさで)。
+# 可変フォントの名前付きインスタンスには PostScript 名を付ける
 import argparse
 import io
 import math
@@ -53,6 +59,7 @@ from pathlib import Path
 import pathops
 import pyclipper
 from fontTools import subset, varLib
+from fontTools.varLib import instancer
 from fontTools.designspaceLib import DesignSpaceDocument
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
@@ -63,7 +70,7 @@ from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont, newTable
-from fontTools.ttLib.tables import otTables
+from fontTools.ttLib.tables import otTables, ttProgram
 from fontTools.ttLib.tables._g_l_y_f import flagOverlapSimple
 from fontTools.ttLib.tables.otBase import BaseTable
 
@@ -144,6 +151,15 @@ def read_set(base: Path, name: str):
             if ends:
                 HEADLINE_ENDS[key] = ends
     return glyphs
+
+
+def match_nbsp(glyphs):
+    """U+00A0 (ノーブレークスペース) の送り幅と太さによる足しを、空白 (英字の組の、Noto Sans の space) にそろえる (12-12 から)。前は、地域の
+    ファミリーでは CJK の組の字 (送り幅 220)、文字ごとのファミリーではその文字のフォントの字のままで、11 のファミリーで空白と幅が違い
+    (Fontspector の whitespace_widths が FAIL)、元のフォントにないグジャラートにはなかった。元のフォントの U+00A0 は、どれも記号の土台では
+    ない (アラビア文字のフォントは空白と同じ字形で、幅も同じ)。組を読んだあとに、main と、データを読む検査の道具 (verify_font・check_variable) が呼ぶ"""
+    if 0x20 in glyphs:
+        glyphs[0xA0] = glyphs[0x20]
 
 
 class _Segments(BasePen):
@@ -791,10 +807,18 @@ def _renumber_lookups(table, lookup_offset, set_offset, class_offset=0):
 
 
 def move_anchors(gpos, moves):
-    """記号を付ける位置 (mark・mkmk・合字のアンカー) を、字ごとに moves (字の名前 → (右, 上)) だけ動かす"""
+    """記号を付ける位置 (mark・mkmk・合字のアンカー) を、字ごとに moves (字の名前 → (右, 上) か (右, 上, 倍率)) だけ動かす。
+    倍率があれば、座標に倍率を掛けてから足し、整数に丸める (◌ を、大きさの違うほかの元のフォントの ◌ のアンカーに合わせる。12-12 から)"""
     def move(anchor, glyph):
         if anchor is not None and glyph in moves:
-            dx, dy = moves[glyph]
+            dx, dy, *rest = moves[glyph]
+            if rest:
+                anchor.XCoordinate = round(anchor.XCoordinate * rest[0] + dx)
+                anchor.YCoordinate = round(anchor.YCoordinate * rest[0] + dy)
+                if anchor.Format == 2:  # 輪郭の点を指す形は、点の番号が合わなくなるので座標だけの形にする
+                    anchor.Format = 1
+                    del anchor.AnchorPoint
+                return
             anchor.XCoordinate += dx
             anchor.YCoordinate += dy
     for lookup in gpos.table.LookupList.Lookup:
@@ -1076,6 +1100,111 @@ def set_metrics(fonts):
     TYPO_ASCENT, TYPO_DESCENT = max(f["OS/2"].sTypoAscender for f in fonts), min(f["OS/2"].sTypoDescender for f in fonts)
 
 
+def fit_win_metrics(base: Path, name: str):
+    """文字ごとのファミリーの usWinAscent・usWinDescent を、固定の 4 つの太さの字の上下の端が収まる値まで上げ、固定のフォントと可変フォントに
+    書く (12-12 から。--metrics の main が、組み立てたあとに呼ぶ)。set_metrics は元の Noto の Thin の値を取るので、線を太らせた Bold で、
+    字が 11〜61 単位はみ出していた (Fontspector の family/win_ascent_and_descent が FAIL。Windows の GDI では、はみ出た所が切れる)。
+    地域のファミリーは、元の Noto CJK と同じく字の端より小さいまま (WIN_ASCENT の注)。この回に組んでいない太さも、あるファイルは書き直す"""
+    statics = [base / f"{name}-{style}.ttf" for style in WEIGHTS if (base / f"{name}-{style}.ttf").exists()]
+    if not statics:
+        return
+    heads = [TTFont(path, lazy=True)["head"] for path in statics]
+    ascent, descent = max([WIN_ASCENT] + [h.yMax for h in heads]), max([WIN_DESCENT] + [-h.yMin for h in heads])
+    for path in statics + [p for p in (base / f"{name}[wght].ttf",) if p.exists()]:
+        font = TTFont(path, recalcBBoxes=False, recalcTimestamp=False)
+        os2 = font["OS/2"]
+        if (os2.usWinAscent, os2.usWinDescent) != (ascent, descent):
+            os2.usWinAscent, os2.usWinDescent = ascent, descent
+            font.save(path)
+    print(f"win metrics of {name}: {ascent}/{descent}", flush=True)
+
+
+DOTTED_CIRCLE = 0x25CC  # ◌ (点線の丸。記号を単独で打ったときに、HarfBuzz などが土台として足す)
+
+
+def ring(font: TTFont):
+    """元のフォントの ◌ の外枠の (中心 x, 中心 y, 高さ)。◌ がなければ None"""
+    glyph = font.getBestCmap().get(DOTTED_CIRCLE)
+    if glyph is None:
+        return None
+    pen = BoundsPen(font.getGlyphSet())
+    font.getGlyphSet()[glyph].draw(pen)
+    if pen.bounds is None:
+        return None
+    x0, y0, x1, y1 = pen.bounds
+    return (x0 + x1) / 2, (y0 + y1) / 2, y1 - y0
+
+
+# ◌ の点 (12-12 から): 正方形を 45 度回した菱形の枠線。中心は元の Noto の ◌ の点の中心、外側の大きさは中心から角まで = 元の点の直径 × DIAMOND
+# (面積が元の丸い点と同じ)、枠線の太さはどの太さでも RING_LINE (枠線の太さを固定し、どの太さでも枠線にする。
+# 各太さの線の太さにすると、Light から穴がふさがる)。前は、細線化で消える点を中心線のデータで小さなひし形 (5 単位の目盛りに丸めたもの) にし、
+# 線の太さで太らせていたので、点の形と大きさがばらつき、Bold では隣の点とつながった
+DIAMOND = math.sqrt(math.pi / 8)
+RING_LINE = 10  # ◌ の点の枠線の太さ (Thin の線と同じ。いちばん小さい点 (アラビア・クメールの Thin。外側 19) で穴が 5 残る)
+
+
+def ring_source(path: str) -> TTFont:
+    """元のフォントを ◌ だけに絞ったもの (ring_dots で太さごとに切り出すのを速くするため)"""
+    font = TTFont(path)
+    options = subset.Options()
+    options.layout_features = []
+    options.name_IDs = []
+    options.notdef_outline = False
+    subsetter = subset.Subsetter(options)
+    subsetter.populate(unicodes=[DOTTED_CIRCLE])
+    subsetter.subset(font)
+    return font
+
+
+def ring_dots(source: TTFont, weight: float):
+    """元のフォント (ring_source) の ◌ の点ごとの (中心 x, 中心 y, 直径)。可変フォントなら weight で切り出す (CJK・アラビア・クメールの Noto は、
+    太いほど点が大きい。ほかの Noto の ◌ は太さで変わらない)"""
+    font = source
+    if "fvar" in font:
+        axes = {a.axisTag: a for a in font["fvar"].axes}
+        location = {"wght": max(axes["wght"].minValue, min(axes["wght"].maxValue, weight))}
+        if "wdth" in axes:
+            location["wdth"] = 100
+        font = instancer.instantiateVariableFont(font, location, inplace=False)
+    glyph_set = font.getGlyphSet()
+    recording = DecomposingRecordingPen(glyph_set)
+    glyph_set[font.getBestCmap()[DOTTED_CIRCLE]].draw(recording)
+    dots, points = [], []
+    for operator, operands in recording.value:
+        if operator == "moveTo":
+            points = list(operands)
+        elif operator in ("lineTo", "qCurveTo", "curveTo"):
+            points.extend(operands)
+        elif operator in ("closePath", "endPath") and points:
+            xs, ys = [p[0] for p in points], [p[1] for p in points]
+            dots.append(((max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, (max(xs) - min(xs) + max(ys) - min(ys)) / 2))
+            points = []
+    return dots
+
+
+def ring_values(dots, shift: int):
+    """◌ のペンの操作の並び: 点ごとに、整数の中心の正方形の菱形の枠線 (外側は時計回り、穴は反時計回り)。外側の大きさ (中心から角まで) は、
+    輪の点の直径の平均から決めた 1 つの整数で、どの点も同じ (元の Noto の点は、直径が点ごとに 1 単位ほど違う)。穴は、外側から枠線の太さ
+    RING_LINE の √2 倍 (角までの長さで) 小さい整数。shift: 英字と同じく右へずらす量 (太らせた分の送り幅の半分)"""
+    outer = round(sum(d for _, _, d in dots) / len(dots) * DIAMOND)
+    inner = outer - round(RING_LINE * math.sqrt(2))
+    if inner < 1:
+        raise SystemExit(f"the dots of the dotted circle are too small for an outline ({outer})")
+    values = []
+    for cx, cy, _ in dots:
+        x, y = round(cx) + shift, round(cy)
+        values += [("moveTo", ((x, y + outer),)), ("lineTo", ((x + outer, y),)), ("lineTo", ((x, y - outer),)), ("lineTo", ((x - outer, y),)), ("closePath", ()),
+                   ("moveTo", ((x, y + inner),)), ("lineTo", ((x - inner, y),)), ("lineTo", ((x, y - inner),)), ("lineTo", ((x + inner, y),)), ("closePath", ())]
+    return values
+
+
+def ring_move(source, target):
+    """元のフォントの ◌ (source = ring) に付くアンカーを、このフォントの ◌ の元の字形 (target = ring) に合わせる動かし方 (右, 上, 倍率)
+    (move_anchors に渡す): 中心からの距離を外枠の高さの比で伸ばし、中心を重ねる"""
+    scale = target[2] / source[2]
+    return target[0] - source[0] * scale, target[1] - source[1] * scale, scale
+
+
 def family_name(caps: str) -> str:
     return FAMILY if caps == "flat-miter" else f"{FAMILY} {caps.title().replace('-', ' ')}"
 
@@ -1119,6 +1248,7 @@ def assemble(codes, values, advances, style: str, family: str, out: Path, overla
     # Regular・Bold 以外 (Thin・Light) は、ファミリー名に太さを入れ、スタイルを Regular にする (Noto Sans Thin と同じ書き方。12-12 から)。
     # 前はファミリー名が Regular と同じで、Windows の GDI が Thin・Light・Regular を同じ「smpl JP」の Regular として数え、取り違えた
     ribbi = style in ("Regular", "Bold")
+    # Mac の名前 (platform 1) は書かない (12-12 から。元の Noto Sans にもない。前は fontTools の既定で Windows と Mac の両方に書いていた)
     fb.setupNameTable({
         "copyright": " ".join(COPYRIGHTS),
         "familyName": family if ribbi else f"{family} {style}",
@@ -1131,7 +1261,7 @@ def assemble(codes, values, advances, style: str, family: str, out: Path, overla
         "licenseInfoURL": LICENSE_URL,
         "typographicFamily": family,
         "typographicSubfamily": style,
-    })
+    }, mac=False)
     # Bold のほかは、名前の欄のスタイルが Regular なので、REGULAR の印 (1 << 6) を付ける (Noto Sans Thin と同じ。12-12 から。前は Thin・Light が 0)。
     # USE_TYPO_METRICS (1 << 7) は付けない
     selection = (1 << 5) if style == "Bold" else (1 << 6)
@@ -1155,12 +1285,29 @@ def assemble(codes, values, advances, style: str, family: str, out: Path, overla
     if layout is not None and attach:
         attach_vertical(fb.font, layout)
     sort_coverages(fb.font)
+    add_gasp(fb.font)
     fb.save(out)
     return out
 
 
-def build(glyphs, style: str, caps: str, out: Path, pool, noto=None, kerning=None, layout=None):
-    """固定の太さのフォント 1 つ (重なりを除く)。noto: Noto の字形のまま入れる字 (コードポイント → (送り幅, ペンの操作の並び))"""
+def add_gasp(font):
+    """ヒンティングのないフォント向けの gasp と prep (12-12 から。gftools fix-nonhinting と同じ中身): どの大きさでもなめらかに描き
+    (gasp 0x000F)、ドロップアウト制御を入れる (prep。細い線が小さい字で消えないように)。prep が 1 つ積むので、maxp のスタックの数を 1 以上にする"""
+    gasp = newTable("gasp")
+    gasp.version = 1
+    gasp.gaspRange = {0xFFFF: 0x000F}
+    program = ttProgram.Program()
+    program.fromAssembly(["PUSHW[]", "511", "SCANCTRL[]", "PUSHB[]", "4", "SCANTYPE[]"])
+    prep = newTable("prep")
+    prep.program = program
+    font["gasp"] = gasp
+    font["prep"] = prep
+    font["maxp"].maxStackElements = max(font["maxp"].maxStackElements, 1)
+
+
+def build(glyphs, style: str, caps: str, out: Path, pool, noto=None, kerning=None, layout=None, ring=None):
+    """固定の太さのフォント 1 つ (重なりを除く)。noto: Noto の字形のまま入れる字 (コードポイント → (送り幅, ペンの操作の並び))。
+    ring: ◌ の点 (スタイル → ring_dots)。あれば、◌ は中心線から作らず、菱形の点にする"""
     noto = noto or {}
     width = WEIGHTS[style][1]
     codes = ordered(set(glyphs) | set(noto))
@@ -1168,20 +1315,26 @@ def build(glyphs, style: str, caps: str, out: Path, pool, noto=None, kerning=Non
     extras = {c: extra_advance(width, glyphs[c][2], glyphs[c][0]) for c in lines}
     tasks = [(NOTDEF, width, caps, 0, ())] + [(glyphs[c][1], width, caps, extras[c] // 2, HEADLINE_ENDS.get(c, ())) for c in lines]
     results = pool.map(recorded, tasks, chunksize=64)
+    if ring and DOTTED_CIRCLE in lines:
+        results[1 + lines.index(DOTTED_CIRCLE)] = ring_values(ring[style], extras[DOTTED_CIRCLE] // 2)
     values = {".notdef": results[0], **{glyph_name(c): v for c, v in zip(lines, results[1:])}, **{glyph_name(c): noto[c][1] for c in noto}}
     advances = {".notdef": 600, **{glyph_name(c): glyphs[c][0] + extras[c] for c in lines}, **{glyph_name(c): noto[c][0] for c in noto}}
     shifts = {glyph_name(c): extras[c] // 2 for c in lines if extras[c]}
     return assemble(codes, values, advances, style, family_name(caps), out, kerning=kerning, layout=layout, shifts=shifts)
 
 
-def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=None, layout=None):
-    """可変フォント (軸 wght。WEIGHTS の 4 つを型にし、DEFAULT_STYLE が既定)。notos: スタイルごとの Noto の字形 (重なりを残したもの)"""
+def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=None, layout=None, ring=None):
+    """可変フォント (軸 wght。WEIGHTS の 4 つを型にし、DEFAULT_STYLE が既定)。notos: スタイルごとの Noto の字形 (重なりを残したもの)。
+    ring: build と同じ (型ごとの菱形の点は、点の数と並びが同じなので、そのまま補間できる)"""
     styles = list(WEIGHTS)
     codes = ordered(set(glyphs) | set(notos[0]))
     lines = [c for c in codes if c not in notos[0]]
     placements = lambda proportional, advance: [(WEIGHTS[s][1] / 2, extra_advance(WEIGHTS[s][1], proportional, advance) // 2) for s in styles]  # noqa: E731
     tasks = [(NOTDEF, placements(False, None), ())] + [(glyphs[c][1], placements(glyphs[c][2], glyphs[c][0]), HEADLINE_ENDS.get(c, ())) for c in lines]
     results = pool.map(master_recorded, tasks, chunksize=64)
+    if ring and DOTTED_CIRCLE in lines:
+        advance, _, proportional = glyphs[DOTTED_CIRCLE]
+        results[1 + lines.index(DOTTED_CIRCLE)] = [ring_values(ring[s], extra_advance(WEIGHTS[s][1], proportional, advance) // 2) for s in styles]
     masters_dir.mkdir(parents=True, exist_ok=True)
     document = DesignSpaceDocument()
     document.addAxisDescriptor(name="Weight", tag="wght", minimum=min(w for w, _ in WEIGHTS.values()),
@@ -1195,7 +1348,10 @@ def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=No
         path = assemble(codes, values, advances, style, FAMILY, masters_dir / f"{out.stem.split('[')[0]}-{style}.ttf", overlaps=True,
                         kerning=kerning, attach=False, layout=layout, shifts=shifts)
         document.addSourceDescriptor(path=str(path), location={"Weight": WEIGHTS[style][0]}, styleName=style, familyName=FAMILY)
-        document.addInstanceDescriptor(familyName=FAMILY, styleName=style, location={"Weight": WEIGHTS[style][0]})
+        # 名前付きインスタンスに PostScript 名 (固定のフォントと同じ smplJP-Thin など) を付ける (12-12 から。前はなく、Fontspector の
+        # fvar_instance_ps_names が FAIL)
+        document.addInstanceDescriptor(familyName=FAMILY, styleName=style, location={"Weight": WEIGHTS[style][0]},
+                                       postScriptFontName=f"{FAMILY.replace(' ', '')}-{style}")
     font, _, _ = varLib.build(document)
     # 輪郭が重なったままなので、macOS などが重なりを正しく塗るように、輪郭のある字すべてに OVERLAP_SIMPLE の印を付ける
     glyf = font["glyf"]
@@ -1204,8 +1360,11 @@ def build_variable(glyphs, out: Path, masters_dir: Path, pool, notos, kerning=No
         if glyph.numberOfContours > 0:
             glyph.flags[0] |= flagOverlapSimple
     buildStatTable(font, [{"tag": "wght", "name": "Weight", "values": [
-        {"value": WEIGHTS[s][0], "name": s, **({"flags": 0x2} if s == DEFAULT_STYLE else {})} for s in styles]}])
+        {"value": WEIGHTS[s][0], "name": s, **({"flags": 0x2} if s == DEFAULT_STYLE else {})} for s in styles]}], macNames=False)
     font["name"].setName(FAMILY.replace(" ", ""), 25, 3, 1, 0x409)  # 可変フォントの PostScript 名の頭
+    # Mac の名前は書かない (assemble と同じ。varLib が軸・インスタンスの名前を Mac にも足すことがあるので、最後に除く。12-12 から)
+    font["name"].names = [record for record in font["name"].names if record.platformID != 1]
+    add_gasp(font)  # varLib は既定の型の gasp・prep を引き継ぐが、念のため入れ直す
     if kerning is not None:
         attach_latin_gsub(font, kerning)  # GPOS・GDEF は型ごとに入れて varLib が混ぜた (アンカーが太さで動く)。GSUB は太さで変わらない
     if layout is not None:
@@ -1244,16 +1403,19 @@ def main():
     base = Path(args.base)
     # latin_codes: 縦書きで英字と同じに扱う字 (英字の組と字数の少ないアルファベットの組)。english_codes: 英字の組の字 (英字の元のフォントの
     # 規則を引き継ぐ相手)。alphabet_keys: 字数の少ないアルファベットの組の字と、cmap にない字形の名前
-    glyphs, latin_codes, english_codes, alphabet_keys = {}, set(), set(), set()
+    # origin: 字ごとに、どの組から入ったか (◌ の字形の元のフォントを決めるため。12-12 から)
+    glyphs, latin_codes, english_codes, alphabet_keys, origin = {}, set(), set(), set(), {}
     for name in reversed(args.sets.split(",")):
         data = read_set(base, name)
         glyphs.update(data)
+        origin.update(dict.fromkeys(data, name))
         if name.startswith(PROPORTIONAL_SETS):
             latin_codes |= set(data)
         if name.startswith("latin"):
             english_codes |= set(data)
         if name == "alphabets" or name.startswith("alpha-"):
             alphabet_keys |= set(data)
+    match_nbsp(glyphs)
     wanted = None
     if args.only:
         wanted = {ord(c) for c in Path(args.only).read_text(encoding="utf-8") if c not in "\r\n"}
@@ -1281,10 +1443,43 @@ def main():
         return merged
 
     kerning, kern_note = None, ""
+    # ◌ (12-12 から): 字形は 1 つの元のフォント (地域のファミリーは CJK の組、文字ごとのファミリーはその文字のフォント) のものだが、
+    # 英字・字数の少ないアルファベット・文字のフォントの ◌ も、それぞれの記号を付ける土台になっている。前はその字形の元のフォントの記号しか
+    # 付かず、英字・キリル文字などの結合文字 268〜323 個が ◌ に付かなかった (Fontspector の dotted_circle が FAIL)。なので、どの元のフォントの
+    # 位置合わせにも ◌ を入れ、アンカーを、このフォントの ◌ の元の字形の大きさと位置に合わせて動かす (ring_move)
+    ring_path = None
+    if DOTTED_CIRCLE in glyphs:
+        set_name = origin[DOTTED_CIRCLE]
+        if set_name.startswith("latin"):
+            ring_path = args.latin_layout
+        elif set_name.startswith("alpha") and args.alphabets:
+            ring_path = next((p for p in args.alphabets.split(",") if DOTTED_CIRCLE in TTFont(p, lazy=True).getBestCmap()), None)
+        elif args.vertical:
+            ring_path = args.vertical  # CJK の組の字は、縦書きを引き継ぐ元のフォント (Noto Sans <地域> Thin) から
+    ring_target = ring(TTFont(ring_path)) if ring_path and args.latin_layout else None
+    # ◌ の点 (DIAMOND の注): 元のフォントの隣に可変フォント (NotoSansJP-Thin.otf なら NotoSansJP-VF.ttf) があれば、それを、塗りの字と
+    # 同じく線の太さに合う太さ (先頭の元 = CJK のファミリーは Noto Sans <地域>、文字ごとのファミリーは Noto Sans の太さ) で切り出す
+    ring_geometry = None
+    if ring_path:
+        variable = Path(ring_path).with_name(Path(ring_path).name.rsplit("-", 1)[0] + "-VF.ttf")
+        source_path = variable if variable.exists() else Path(ring_path)
+        source = ring_source(str(source_path))
+        ring_geometry = {style: ring_dots(source, weights[0][style] if weights else WEIGHTS[style][0]) for style in WEIGHTS}
+        print(f"dotted circle from {source_path.name}: " + ", ".join(
+            f"{style} {len(dots)} dots outer {round(sum(d for _, _, d in dots) / len(dots) * DIAMOND)}" for style, dots in ring_geometry.items()), flush=True)
+
+    def ring_layout(path, codes):
+        """元のフォント path の位置合わせを引き継ぐ字に ◌ を足したものと、◌ のアンカーの動かし方 ({字の名前: (右, 上, 倍率)})"""
+        source = ring(TTFont(path, lazy=True)) if ring_target else None
+        if source is None or DOTTED_CIRCLE in codes:
+            return codes, {}
+        return sorted(set(codes) | {DOTTED_CIRCLE}), ({} if path == ring_path else {glyph_name(DOTTED_CIRCLE): ring_move(source, ring_target)})
+
     if args.latin_layout:
         # 英字の組から入れた字 (Noto の字形のまま入れる字は除く) だけを、カーニング・記号の位置合わせの相手にする
         kern_codes = sorted(c for c in english_codes if c in glyphs and c not in set(noto_codes))
-        kerning = [(latin_layout_source(args.latin_layout, kern_codes), None, {})]
+        latin_codes_with_ring, latin_moves = ring_layout(args.latin_layout, kern_codes)
+        kerning = [(latin_layout_source(args.latin_layout, latin_codes_with_ring), None, latin_moves)]
         kern_note = f", {'/'.join(LATIN_FEATURES)} for {len(kern_codes)} characters"
         if args.alphabets:
             # 字数の少ないアルファベット: 元のフォントごとに、その字 (前の元にある字は除く)・英字の組と重なる結合文字 (位置のずれだけ違うもの)・
@@ -1293,14 +1488,15 @@ def main():
             alphabet_codes = sorted(c for c in alphabet_keys if isinstance(c, int) and c in glyphs)
             for path in args.alphabets.split(","):
                 font = TTFont(path)
-                tag, cmap = alphabets.script_tag(font), font.getBestCmap()
+                tag, prefix, cmap = alphabets.script_tag(font), alphabets.glyph_prefix(font), font.getBestCmap()
                 codes = [c for c in alphabet_codes if c in cmap and c not in taken]
                 taken |= set(codes)
                 shared = alphabets.shared_marks(font, reference, kern_codes)
-                forms = sorted(k[len(tag) + 1:] for k in alphabet_keys if isinstance(k, str) and k.startswith(f"{tag}.") and k in glyphs)
+                forms = sorted(k[len(prefix) + 1:] for k in alphabet_keys if isinstance(k, str) and k.startswith(f"{prefix}.") and k in glyphs)
                 moves = {glyph_name(c): delta for c, delta in shared.items() if delta != (0, 0)}
                 ALIASES.update(alphabets.aliases(cmap, codes, set(glyphs)))  # 読むのは親のプロセスだけ (assemble)
-                kerning.append((alphabet_layout_source(path, codes + sorted(shared), forms), tag, moves))
+                layout_codes, ring_moves = ring_layout(path, codes + sorted(shared))
+                kerning.append((alphabet_layout_source(path, layout_codes, forms), prefix, {**moves, **ring_moves}))
                 notes.append(f"{tag} {len(codes)}+{len(forms)}+{len(shared)} marks")
                 notice = font["name"].getDebugName(0).rstrip(".") + "."
                 if notice not in COPYRIGHTS:
@@ -1321,14 +1517,16 @@ def main():
             note = "".join(f", {len([c for c in codes if c in noto])} from {name} at weight {weight[style]}"
                            for (name, _, codes, _), weight in zip(sources, weights))
             note += kern_note + layout_note
-            out = build(glyphs, style, args.caps, base / f"{args.name}-{style}.ttf", pool, noto, kerning, layout)
+            out = build(glyphs, style, args.caps, base / f"{args.name}-{style}.ttf", pool, noto, kerning, layout, ring_geometry)
             print(f"wrote {out} ({len(set(glyphs) | set(noto))} glyphs, stroke {WEIGHTS[style][1]}, caps {args.caps}{note}, {out.stat().st_size // 1024} KB)", flush=True)
         if args.variable:
             if args.caps != "flat-miter":
                 raise SystemExit("--variable needs --caps flat-miter")
             notos = [notos_for(style, overlaps=True) for style in WEIGHTS]
-            out = build_variable(glyphs, base / f"{args.name}[wght].ttf", base / "masters", pool, notos, kerning, layout)
+            out = build_variable(glyphs, base / f"{args.name}[wght].ttf", base / "masters", pool, notos, kerning, layout, ring_geometry)
             print(f"wrote {out} (wght {min(w for w, _ in WEIGHTS.values())}-{max(w for w, _ in WEIGHTS.values())}, masters {', '.join(WEIGHTS)}, {out.stat().st_size // 1024} KB)", flush=True)
+    if args.metrics:
+        fit_win_metrics(base, args.name)
 
 
 if __name__ == "__main__":

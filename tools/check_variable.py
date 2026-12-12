@@ -53,6 +53,8 @@ def main():
     for name in sets:
         if (base / f"{name}.txt").exists():
             glyphs.update(bf.read_set(base, name))
+    bf.match_nbsp(glyphs)  # U+00A0 は空白と同じ送り幅 (build_font と同じ。12-12 から)
+    glyphs.pop(bf.DOTTED_CIRCLE, None)  # ◌ は中心線から作らず、元の Noto の点の位置に菱形の枠線を置く (build_font.ring_values。12-12 から)
     noto = bf.filled_codes(noto_list)  # Noto の字形のまま入れた字 (noto-glyphs-jp.txt (または --noto-list) と noto-latin-glyphs.txt)
     variable = TTFont(base / font_name)
     for weight in weights:

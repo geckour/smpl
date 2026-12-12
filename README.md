@@ -102,7 +102,10 @@ On Windows, apps that draw text with GDI offer only Regular from the variable fo
 ### Others
 
 - The regional families take their vertical forms (such as the small kana moved to the top right, and the rotated ー 〜), vert and vrt2, vertical metrics (vhea and vmtx) and BASE from their Noto sources.
-- The line height of the script families comes from Noto Sans and the font of the script.
+- The line height of the script families comes from Noto Sans and the font of the script. Their usWinAscent and usWinDescent are raised so that the glyphs of every weight fit, as the strokes of Bold reach beyond the Noto Thin outlines.
+- The dots of the dotted circle (◌) are outlines of squares turned 45 degrees, drawn with a line 10 units wide at every weight. They sit at the centres of the dots in the Noto source, and each square is as large in area as those dots. Where the dots of the Noto source grow with the weight (CJK, Arabic and Khmer), they are taken at the weight that matches the stroke, as for the filled symbols.
+- The dotted circle takes the marks of each source font that has one (Noto Sans, Noto Sans Hebrew, Armenian and Ethiopic, and the font of the script), with the anchors scaled and moved to the size and position of the dotted circle in smpl.
+- The no-break space is as wide as the space.
 - The script families also have the 97 symbols (“ ” – … × and others) that the regional families take from the CJK fonts, from Noto Sans.
 - Characters that map to the same glyph in the source font (such as Arabic letters and their isolated presentation forms) map to the same glyph.
 
@@ -181,9 +184,10 @@ python3 -I tools/filled.py build fonts/NotoSans-Thin.ttf latinshared tools/noto-
 | `NotoSansMyanmar-Thin.ttf` | Noto Sans Myanmar Thin 2.107 | the same, `fonts/NotoSansMyanmar/unhinted/ttf/` | smpl Myanmar |
 | `NotoSansKhmer-Thin.ttf` | Noto Sans Khmer Thin 2.004 | the same, `fonts/NotoSansKhmer/unhinted/ttf/` | smpl Khmer |
 | `NotoSansArabic-Thin.ttf` | Noto Sans Arabic Thin 2.013 | the same, `fonts/NotoSansArabic/unhinted/ttf/` | smpl Arabic |
-| `NotoSansJP-VF.ttf` | Noto Sans JP 2.004 (variable, wght 100–900) | `google/fonts`, `ofl/notosansjp/NotoSansJP[wght].ttf` | filled symbols in smpl JP |
-| `NotoSansKR-VF.ttf`, `NotoSansSC-VF.ttf`, `NotoSansTC-VF.ttf`, `NotoSansHK-VF.ttf` | Noto Sans KR, SC, TC and HK 2.004 (variable, wght 100–900) | `google/fonts`, `ofl/notosans{kr,sc,tc,hk}/NotoSans{KR,SC,TC,HK}[wght].ttf` | filled symbols in smpl KR, SC, TC and HK |
+| `NotoSansJP-VF.ttf` | Noto Sans JP 2.004 (variable, wght 100–900) | `google/fonts`, `ofl/notosansjp/NotoSansJP[wght].ttf` | filled symbols and the dotted circle in smpl JP |
+| `NotoSansKR-VF.ttf`, `NotoSansSC-VF.ttf`, `NotoSansTC-VF.ttf`, `NotoSansHK-VF.ttf` | Noto Sans KR, SC, TC and HK 2.004 (variable, wght 100–900) | `google/fonts`, `ofl/notosans{kr,sc,tc,hk}/NotoSans{KR,SC,TC,HK}[wght].ttf` | filled symbols and the dotted circle in smpl KR, SC, TC and HK |
 | `NotoSans-VF.ttf` | Noto Sans 2.015 (variable, wght and wdth) | `google/fonts`, `ofl/notosans/NotoSans[wdth,wght].ttf` | filled symbols in the Latin set |
+| `NotoSansArabic-VF.ttf`, `NotoSansKhmer-VF.ttf` | Noto Sans Arabic 2.013 and Noto Sans Khmer 2.003 (variable, wght and wdth) | `notofonts/notofonts.github.io`, `fonts/NotoSans{Arabic,Khmer}/unhinted/variable-ttf/NotoSans{Arabic,Khmer}[wdth,wght].ttf` | the dotted circle in smpl Arabic and Khmer |
 
 ## License
 

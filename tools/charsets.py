@@ -93,12 +93,12 @@ def write_alphabet(name, codes):
     """GSUB・GPOS を全部引き継ぐ文字の字と、置き換えで届く cmap にない字形を書く"""
     path = alphabets.font_path(fonts, name)
     font = TTFont(path)
-    tag = alphabets.script_tag(font)
+    prefix = alphabets.glyph_prefix(font)
     shared = alphabets.shared_marks(font, latin_font, latin_codes)
     found = alphabets.forms(path, codes + list(shared))
     (out / f"alpha-{name.lower()}-chars.txt").write_text("".join(chr(c) for c in codes), encoding="utf-8")
     (out / f"alpha-{name.lower()}-forms-glyphs.txt").write_text(
-        "".join(f"{gid}\t{tag}.{glyph}\t{code:04X}\n" for glyph, (gid, code) in found.items()), encoding="utf-8")
+        "".join(f"{gid}\t{prefix}.{glyph}\t{code:04X}\n" for glyph, (gid, code) in found.items()), encoding="utf-8")
     report.append(f"{name.lower()} {len(codes)} + {len(found)} forms")
 
 

@@ -252,9 +252,10 @@ def main():
         latin_only = {g for c, g in cmap.items() if c in latin_codes and c not in set(codes) | set(shared)}
         if 0x20 in cmap:  # HarfBuzz は、見えない字 (CGJ など) を空白の字形で置く (12-10。輪のあるラオ文字のフォントの ͏)
             rename.setdefault(cmap[0x20], bf.glyph_name(0x20))
+        prefix = alphabets.glyph_prefix(source)  # 字の名前の頭 (ラオ文字のタグ「lao 」の空白は除く。12-12 から)
         for line in (base / f"alpha-{name.lower()}-forms-glyphs.txt").read_text(encoding="utf-8").splitlines():
             ours = line.split("\t")[1]
-            rename[ours[len(tag) + 1:]] = ours
+            rename[ours[len(prefix) + 1:]] = ours
         moves = {bf.glyph_name(c): delta for c, delta in shared.items()}
         expected = [(lines, features, shape(path, lines, features, tag)) for lines, features in cases(source, codes, shared, name)]
         scripts.append((name, source, rename, moves, expected, tag, latin_only))
