@@ -82,8 +82,9 @@ DATA_UNITS = 200  # 中心線のデータの目盛り (1 em)
 UPM = 1000
 SCALE = UPM // DATA_UNITS
 FAMILY = "smpl"  # 名前 (12-11 から。Noto・Source・Google を名前に使わない)
-# バージョン (名前の欄と head の fontRevision を同じ数から書く。12-11 に 1.000 で公開し、Thin を足して 1.100)
-FONT_REVISION = 1.1
+# バージョン (名前の欄と head の fontRevision を同じ数から書く。12-11 に 1.000 で公開し、Thin を足して 1.100。
+# 12-12 に、固定の Thin・Light の名前・win の値・gasp と prep・◌ の点などを直して 1.200)
+FONT_REVISION = 1.2
 VERSION = f"Version {FONT_REVISION:.3f}"
 # 縦・横のメトリクス (12-09 から。Noto Sans JP と同じ値): 行の高さは hhea と usWinAscent・usWinDescent の 1160 + 288 = 1.448 em
 # (前は仮の 1100 + 300)。sTypoAscender・sTypoDescender は字面の枠 (ideographic em-box) にする (OS/2 の仕様: 縦組みもする CJK の
